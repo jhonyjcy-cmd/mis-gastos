@@ -1,0 +1,42 @@
+{
+  "summary": "Backend-only testing for Gastos/Receipts API on Spending Lens MVP. All 8 pytest cases passed (100%) against the public EXPO_PUBLIC_BACKEND_URL. Validated health, budget GET/POST/persistence, negative-budget rejection, summary shape & current month, gastos list, process-receipt 400-on-empty, and full end-to-end OpenAI gpt-4o-mini Vision -> Supabase insert -> reflection in /gastos and /summary using a synthetic feature-rich PNG receipt (Starbucks, total 139.20, today's date). Supabase RLS errors seen earlier in backend.err.log have been resolved (latest POST /api/process-receipt = 200). MongoDB is used only for budget settings as expected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/process-receipt", "issue": "Returns 502 (HTTPException from Supabase) when LLM yields monto=0/comercio empty; no defensive validation. Not failing in current run but could surface with low-quality images."},
+      {"endpoint": "GET /api/summary", "issue": "Re-fetches full gastos list from Supabase on every call; consider server-side filter by month for performance."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_gastos_api.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Optional: add Pydantic validation/422 path when extracted monto<=0 or comercio empty so the UI can show a meaningful error instead of relying on Supabase 502.",
+    "Optional: filter /api/summary at the Supabase query level (fecha >= first day of month) instead of fetching all rows."
+  ],
+  "critical_code_review_comments": [
+    "server.py uses MongoDB _id='budget' as a string sentinel; correctly excluded via projection ({\"_id\": 0}) — good.",
+    "process_receipt strips data-URL prefix before sending base64 to LLM — good.",
+    "Supabase 401/42501 RLS errors are caught and converted to 502 — acceptable; user confirmed RLS is now disabled and latest E2E inserts succeed (id auto-assigned).",
+    "EMERGENT_LLM_KEY check raises 500 if missing — appropriate.",
+    "No persisted user/auth so no auth concerns for this MVP."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (created)",
+    "/app/backend/tests/test_gastos_api.py (created)"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "not tested (backend-only request)"},
+  "seed_data_creation": "Inserted 1 synthetic Starbucks receipt gasto (~139.20, fecha = today) into Supabase 'gastos' table via the real /api/process-receipt flow. Safe to leave or delete.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Public base URL: https://spending-lens-10.preview.emergentagent.com (from frontend/.env EXPO_PUBLIC_BACKEND_URL). All routes under /api. Supabase 'gastos' table columns: monto (numeric), comercio (text), categoria (text), fecha (date YYYY-MM-DD), created_at. RLS is disabled. Budget stored in Mongo collection 'settings' doc _id='budget'. Reuse /app/backend/tests/test_gastos_api.py for regression. Test image generator builds a real PNG with text/lines so the Vision rule (no blank/uniform) is respected.",
+  "rca_of_issue": "N/A — no failing tests in this iteration. Historical Supabase 401 (RLS) errors in backend.err.log were fixed by user disabling RLS; latest E2E insert succeeded."
+}
