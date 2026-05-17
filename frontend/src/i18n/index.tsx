@@ -37,7 +37,7 @@ export const SUPPORTED_LANGS: Lang[] = [
 
 export const LANG_LABEL: Record<Lang, { native: string; flag: string }> = {
   es: { native: "Español", flag: "🇪🇸" },
-  en: { native: "English", flag: "🇬🇧" },
+  en: { native: "English", flag: "🇺🇸" },
   fr: { native: "Français", flag: "🇫🇷" },
   de: { native: "Deutsch", flag: "🇩🇪" },
   pt: { native: "Português", flag: "🇵🇹" },

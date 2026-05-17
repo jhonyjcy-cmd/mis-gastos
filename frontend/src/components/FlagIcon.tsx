@@ -11,11 +11,12 @@ import JP from "country-flag-icons/string/3x2/JP";
 import KR from "country-flag-icons/string/3x2/KR";
 import PT from "country-flag-icons/string/3x2/PT";
 import RU from "country-flag-icons/string/3x2/RU";
+import US from "country-flag-icons/string/3x2/US";
 
 // Map app-language code → ISO 3166-1 alpha-2 country code for the flag SVG.
 export const LANG_FLAG_CODE: Record<string, string> = {
   es: "ES",
-  en: "GB",
+  en: "US",
   fr: "FR",
   de: "DE",
   pt: "PT",
@@ -38,6 +39,7 @@ const SVGS: Record<string, string> = {
   KR,
   PT,
   RU,
+  US,
 };
 
 type Props = {
