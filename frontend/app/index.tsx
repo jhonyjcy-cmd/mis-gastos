@@ -99,6 +99,56 @@ export default function Dashboard() {
     fetchAll();
   }, [fetchAll]);
 
+  const onDelete = async (item: Gasto) => {
+    if (!item.created_at) return;
+    const prev = gastos;
+    // Optimistic UI update
+    setGastos((g) => g.filter((x) => x.created_at !== item.created_at));
+    try {
+      const r = await fetch(`${BACKEND}/api/gastos/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ created_at: item.created_at }),
+      });
+      if (!r.ok) throw new Error("delete failed");
+      fetchAll();
+    } catch {
+      setGastos(prev);
+      Alert.alert("Error", "No se pudo eliminar el gasto. Intenta de nuevo.");
+    }
+  };
+
+  const confirmDelete = (item: Gasto) => {
+    Alert.alert(
+      "Eliminar gasto",
+      `¿Seguro que quieres eliminar el gasto de ${item.comercio} ($${item.monto.toFixed(
+        2
+      )})?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => onDelete(item),
+        },
+      ]
+    );
+  };
+
+  const onEdit = (item: Gasto) => {
+    if (!item.created_at) return;
+    router.push({
+      pathname: "/edit",
+      params: {
+        created_at: item.created_at,
+        comercio: item.comercio,
+        monto: String(item.monto),
+        categoria: item.categoria,
+        fecha: item.fecha,
+      },
+    });
+  };
+
   const onPickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -196,7 +246,7 @@ export default function Dashboard() {
         <FlatList
           testID="gastos-list"
           data={gastos}
-          keyExtractor={(item, idx) => String(item.id ?? item.created_at ?? idx)}
+          keyExtractor={(item, idx) => String(item.created_at ?? item.id ?? idx)}
           contentContainerStyle={{ paddingBottom: 140 }}
           refreshControl={
             <RefreshControl
@@ -217,7 +267,14 @@ export default function Dashboard() {
             </View>
           }
           renderItem={({ item }) => (
-            <View testID={`gasto-${item.id ?? item.created_at}`} style={styles.gastoItem}>
+            <TouchableOpacity
+              testID={`gasto-${item.created_at}`}
+              activeOpacity={0.7}
+              onPress={() => onEdit(item)}
+              onLongPress={() => confirmDelete(item)}
+              delayLongPress={350}
+              style={styles.gastoItem}
+            >
               <View style={styles.gastoIcon}>
                 <Ionicons
                   name={CATEGORY_ICONS[item.categoria] || "pricetag-outline"}
@@ -234,7 +291,15 @@ export default function Dashboard() {
                 </Text>
               </View>
               <Text style={styles.gastoAmount}>{formatMoney(item.monto)}</Text>
-            </View>
+              <TouchableOpacity
+                testID={`delete-${item.created_at}`}
+                onPress={() => confirmDelete(item)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.deleteBtn}
+              >
+                <Ionicons name="trash-outline" size={18} color="#EF4444" />
+              </TouchableOpacity>
+            </TouchableOpacity>
           )}
         />
       )}
@@ -347,6 +412,14 @@ const styles = StyleSheet.create({
   gastoComercio: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   gastoMeta: { color: "#71717A", fontSize: 12, marginTop: 3 },
   gastoAmount: { color: "#39FF14", fontSize: 16, fontWeight: "700" },
+  deleteBtn: {
+    marginLeft: 12,
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   empty: { alignItems: "center", justifyContent: "center", paddingVertical: 60 },
   emptyText: {

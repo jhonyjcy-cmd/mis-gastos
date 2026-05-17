@@ -1,0 +1,44 @@
+{
+  "summary": "Backend-only testing for the two new endpoints POST /api/gastos/delete and POST /api/gastos/update on the Gastos API. 17/17 pytest cases passed (100%) against the public EXPO_PUBLIC_BACKEND_URL. Covered: delete happy path with {deleted:1} + Supabase row removal, delete with empty/missing created_at (400/422), delete of unknown created_at (200 with {deleted:0}); update full + partial (only comercio, only monto), invalid fecha (400 'YYYY-MM-DD'), missing/empty created_at (422/400), empty body (400 'Nada que actualizar'), and persistence verification against Supabase. Regression of previous endpoints (GET /api/, GET/POST /api/budget, GET /api/summary, GET /api/gastos, POST /api/process-receipt) still passes. Full E2E covered: create via /process-receipt (real gpt-4o-mini Vision -> Supabase insert) → edit via /gastos/update → confirm new values via /gastos → delete via /gastos/delete → confirm absence in /gastos. URL-encoding of created_at (with '+') works correctly server-side via urllib.parse.quote(safe='').",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/gastos/delete", "issue": "Deleting an unknown created_at returns 200 with {deleted:0} (no 404). Acceptable but worth documenting for the frontend so it doesn't show a false success toast when the row didn't exist."},
+      {"endpoint": "POST /api/gastos/update", "issue": "If created_at does not match any row, Supabase PATCH returns 200 with [] and the endpoint returns {\"updated\": {}}. Frontend should treat empty updated as a not-found case (or backend could return 404)."},
+      {"endpoint": "POST /api/gastos/update", "issue": "No validation that monto >= 0 (negative montos accepted). Consider adding a Pydantic Field(ge=0) constraint."},
+      {"endpoint": "POST /api/gastos/update", "issue": "Categoria is free-text; the LLM whitelist (Comida, Transporte, ...) is not enforced on update. Optional."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_gastos_crud.py",
+    "/app/backend/tests/test_gastos_api.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results_crud.xml"
+  ],
+  "action_items": [
+    "(Optional) Return 404 from /api/gastos/delete and /api/gastos/update when the created_at doesn't match any row, so the mobile UI can surface a 'no encontrado' state.",
+    "(Optional) Add Pydantic constraints: monto: float = Field(ge=0) and a categoria Enum to keep data clean."
+  ],
+  "critical_code_review_comments": [
+    "supabase_delete_gasto / supabase_update_gasto correctly URL-encode created_at via urllib.parse.quote(safe='') so the '+' in the timestamptz is preserved (avoids the historical PostgREST 22007 'invalid timestamp' bug visible in older backend.err.log).",
+    "UpdateGastoRequest builds the patch dict only from non-None fields, preventing accidental nulling of other columns — good.",
+    "Date validation uses ^\\d{4}-\\d{2}-\\d{2}$ regex; sufficient for MVP but does not validate calendar correctness (e.g., 2026-02-30 would pass).",
+    "Both new endpoints reuse the shared _supabase_headers() / httpx.AsyncClient pattern — consistent.",
+    "Endpoints are POST instead of DELETE/PATCH; works fine but not RESTful. Documenting since the contract is set by the frontend."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_gastos_crud.py (created — 17 tests covering delete, update, regression, E2E)"
+  ],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "not tested (backend-only request)"},
+  "seed_data_creation": "Each test seeds its own gasto directly via Supabase REST and cleans it up in a finally block (rows prefixed with 'TEST_'). The E2E test also creates one gasto via /process-receipt and deletes it as part of the flow. No residual TEST_ rows should remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Public base URL: https://spending-lens-10.preview.emergentagent.com. Supabase 'gastos' table has no 'id' column — created_at (timestamptz, contains '+') is the unique identifier; backend URL-encodes it via urllib.parse.quote(safe=''). RLS is disabled. Reuse /app/backend/tests/test_gastos_crud.py for regression: it seeds + cleans up via direct Supabase REST using SUPABASE_URL/SUPABASE_KEY loaded from /app/backend/.env, so it doesn't depend on the LLM (except the one E2E test that exercises /process-receipt). Run: pytest /app/backend/tests/ -v.",
+  "rca_of_issue": "N/A — no failing tests in this iteration. New /api/gastos/delete and /api/gastos/update endpoints behave correctly for happy paths, partial updates, validation errors, and the E2E create-edit-delete flow."
+}

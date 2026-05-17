@@ -81,6 +81,30 @@ async def supabase_list_gastos() -> List[dict]:
     return r.json()
 
 
+async def supabase_delete_gasto(created_at: str) -> int:
+    from urllib.parse import quote
+    url = f"{SUPABASE_URL}/rest/v1/gastos?created_at=eq.{quote(created_at, safe='')}"
+    async with httpx.AsyncClient(timeout=20.0) as hc:
+        r = await hc.delete(url, headers=_supabase_headers())
+    if r.status_code >= 400:
+        logger.error(f"Supabase delete error: {r.status_code} {r.text}")
+        raise HTTPException(status_code=502, detail=f"Supabase error: {r.text}")
+    data = r.json() if r.text else []
+    return len(data) if isinstance(data, list) else 0
+
+
+async def supabase_update_gasto(created_at: str, patch: dict) -> dict:
+    from urllib.parse import quote
+    url = f"{SUPABASE_URL}/rest/v1/gastos?created_at=eq.{quote(created_at, safe='')}"
+    async with httpx.AsyncClient(timeout=20.0) as hc:
+        r = await hc.patch(url, json=patch, headers=_supabase_headers())
+    if r.status_code >= 400:
+        logger.error(f"Supabase update error: {r.status_code} {r.text}")
+        raise HTTPException(status_code=502, detail=f"Supabase error: {r.text}")
+    data = r.json() if r.text else []
+    return data[0] if isinstance(data, list) and data else {}
+
+
 # ---------- OpenAI Vision (gpt-4o-mini) extraction ----------
 VISION_SYSTEM_PROMPT = (
     "Eres un asistente que extrae información estructurada de recibos, facturas y capturas de pantalla de "
@@ -178,6 +202,47 @@ async def process_receipt(req: ProcessReceiptRequest):
 async def list_gastos():
     rows = await supabase_list_gastos()
     return {"gastos": rows}
+
+
+class DeleteGastoRequest(BaseModel):
+    created_at: str
+
+
+class UpdateGastoRequest(BaseModel):
+    created_at: str
+    monto: Optional[float] = None
+    comercio: Optional[str] = None
+    categoria: Optional[str] = None
+    fecha: Optional[str] = None
+
+
+@api_router.post("/gastos/delete")
+async def delete_gasto(payload: DeleteGastoRequest):
+    if not payload.created_at:
+        raise HTTPException(status_code=400, detail="created_at requerido")
+    deleted = await supabase_delete_gasto(payload.created_at)
+    return {"deleted": deleted}
+
+
+@api_router.post("/gastos/update")
+async def update_gasto(payload: UpdateGastoRequest):
+    if not payload.created_at:
+        raise HTTPException(status_code=400, detail="created_at requerido")
+    patch: dict = {}
+    if payload.monto is not None:
+        patch["monto"] = float(payload.monto)
+    if payload.comercio is not None:
+        patch["comercio"] = str(payload.comercio).strip()
+    if payload.categoria is not None:
+        patch["categoria"] = str(payload.categoria).strip()
+    if payload.fecha is not None:
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", payload.fecha):
+            raise HTTPException(status_code=400, detail="fecha debe ser YYYY-MM-DD")
+        patch["fecha"] = payload.fecha
+    if not patch:
+        raise HTTPException(status_code=400, detail="Nada que actualizar")
+    updated = await supabase_update_gasto(payload.created_at, patch)
+    return {"updated": updated}
 
 
 @api_router.get("/budget")

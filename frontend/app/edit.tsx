@@ -1,0 +1,259 @@
+import { useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+
+const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const CATEGORIES = [
+  "Comida",
+  "Transporte",
+  "Compras",
+  "Entretenimiento",
+  "Servicios",
+  "Salud",
+  "Educacion",
+  "Hogar",
+  "Viajes",
+  "Otros",
+];
+
+export default function EditGasto() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{
+    created_at: string;
+    comercio?: string;
+    monto?: string;
+    categoria?: string;
+    fecha?: string;
+  }>();
+
+  const [comercio, setComercio] = useState(params.comercio || "");
+  const [monto, setMonto] = useState(params.monto || "");
+  const [categoria, setCategoria] = useState(params.categoria || "Otros");
+  const [fecha, setFecha] = useState(params.fecha || "");
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    const m = parseFloat(monto.replace(",", "."));
+    if (isNaN(m) || m < 0) {
+      Alert.alert("Monto inválido", "Ingresa un número positivo.");
+      return;
+    }
+    if (!comercio.trim()) {
+      Alert.alert("Comercio inválido", "El comercio no puede estar vacío.");
+      return;
+    }
+    if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      Alert.alert("Fecha inválida", "Usa el formato YYYY-MM-DD.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch(`${BACKEND}/api/gastos/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          created_at: params.created_at,
+          monto: m,
+          comercio: comercio.trim(),
+          categoria,
+          fecha: fecha || undefined,
+        }),
+      });
+      if (!r.ok) throw new Error("save error");
+      router.back();
+    } catch {
+      Alert.alert("Error", "No se pudo guardar el gasto.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={styles.container}
+    >
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity
+          testID="close-edit-btn"
+          onPress={() => router.back()}
+          style={styles.closeBtn}
+        >
+          <Ionicons name="close" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.title}>Editar Gasto</Text>
+        <View style={{ width: 44 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.label}>COMERCIO</Text>
+        <TextInput
+          testID="edit-comercio"
+          value={comercio}
+          onChangeText={setComercio}
+          style={styles.input}
+          placeholder="Nombre del comercio"
+          placeholderTextColor="#52525B"
+          selectionColor="#8B5CF6"
+        />
+
+        <Text style={[styles.label, { marginTop: 22 }]}>MONTO</Text>
+        <View style={styles.amountWrap}>
+          <Text style={styles.currency}>$</Text>
+          <TextInput
+            testID="edit-monto"
+            value={monto}
+            onChangeText={setMonto}
+            keyboardType="decimal-pad"
+            style={styles.amountInput}
+            placeholder="0.00"
+            placeholderTextColor="#52525B"
+            selectionColor="#39FF14"
+          />
+        </View>
+
+        <Text style={[styles.label, { marginTop: 22 }]}>CATEGORÍA</Text>
+        <View style={styles.chipWrap}>
+          {CATEGORIES.map((c) => {
+            const active = c === categoria;
+            return (
+              <TouchableOpacity
+                key={c}
+                testID={`cat-${c}`}
+                onPress={() => setCategoria(c)}
+                style={[styles.chip, active && styles.chipActive]}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[styles.chipText, active && styles.chipTextActive]}
+                >
+                  {c}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { marginTop: 22 }]}>FECHA (YYYY-MM-DD)</Text>
+        <TextInput
+          testID="edit-fecha"
+          value={fecha}
+          onChangeText={setFecha}
+          style={styles.input}
+          placeholder="2026-02-15"
+          placeholderTextColor="#52525B"
+          selectionColor="#8B5CF6"
+        />
+
+        <TouchableOpacity
+          testID="save-edit-btn"
+          onPress={save}
+          disabled={saving}
+          style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+          activeOpacity={0.85}
+        >
+          {saving ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.saveText}>Guardar cambios</Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#050505" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#1F1F23",
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
+  content: { padding: 24, paddingBottom: 60 },
+  label: {
+    color: "#71717A",
+    fontSize: 11,
+    letterSpacing: 1.5,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
+  input: {
+    backgroundColor: "#0F0F13",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#27272A",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    color: "#FFFFFF",
+    fontSize: 16,
+  },
+  amountWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#0F0F13",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#27272A",
+    paddingHorizontal: 16,
+  },
+  currency: { color: "#39FF14", fontSize: 22, fontWeight: "700" },
+  amountInput: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 22,
+    fontWeight: "700",
+    paddingVertical: 14,
+    paddingLeft: 8,
+  },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: "#0F0F13",
+    borderWidth: 1,
+    borderColor: "#27272A",
+  },
+  chipActive: {
+    backgroundColor: "rgba(139,92,246,0.18)",
+    borderColor: "#8B5CF6",
+  },
+  chipText: { color: "#A1A1AA", fontSize: 13, fontWeight: "500" },
+  chipTextActive: { color: "#FFFFFF", fontWeight: "600" },
+  saveBtn: {
+    marginTop: 36,
+    backgroundColor: "#8B5CF6",
+    height: 56,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+});

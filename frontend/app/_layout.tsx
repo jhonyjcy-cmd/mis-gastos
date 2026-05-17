@@ -16,6 +16,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="processing" />
         <Stack.Screen name="settings" options={{ presentation: "modal" }} />
+        <Stack.Screen name="edit" options={{ presentation: "modal" }} />
       </Stack>
     </SafeAreaProvider>
   );
