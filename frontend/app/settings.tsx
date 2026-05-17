@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
 import { exportExpensesCsv } from "@/src/utils/export";
+import { useBudget } from "@/src/state/budget";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -23,24 +24,17 @@ export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useI18n();
+  const { budget: currentBudget, saveBudget } = useBudget();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
 
+  // Hydrate the text field from the global context (no extra backend call).
   useEffect(() => {
-    (async () => {
-      try {
-        const r = await fetch(`${BACKEND}/api/budget`);
-        const j = await r.json();
-        setBudget(String(j.monthly_budget ?? 500));
-      } catch {
-        setBudget("500");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+    setBudget(String(currentBudget ?? 500));
+    setLoading(false);
+  }, [currentBudget]);
 
   const save = async () => {
     const num = parseFloat(budget.replace(",", "."));
@@ -49,19 +43,13 @@ export default function Settings() {
       return;
     }
     setSaving(true);
-    try {
-      const r = await fetch(`${BACKEND}/api/budget`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monthly_budget: num }),
-      });
-      if (!r.ok) throw new Error("save error");
-      router.back();
-    } catch {
+    const ok = await saveBudget(num);
+    setSaving(false);
+    if (!ok) {
       Alert.alert(t.errorTitle, t.saveError);
-    } finally {
-      setSaving(false);
+      return;
     }
+    router.back();
   };
 
   const onExport = async () => {

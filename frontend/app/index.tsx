@@ -20,6 +20,7 @@ import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
 import MonthSelector from "@/src/components/MonthSelector";
 import CategoryDonut from "@/src/components/CategoryDonut";
+import { useBudget } from "@/src/state/budget";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -75,6 +76,7 @@ export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, lang, catLabel } = useI18n();
+  const { budget: monthlyBudget, refresh: refreshBudget } = useBudget();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,7 +105,11 @@ export default function Dashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+    // Pull the latest budget from the global context (it persists locally and
+    // re-syncs from backend), so a budget change in Settings is reflected here
+    // the instant the dashboard regains focus.
+    refreshBudget();
+  }, [refreshBudget]);
 
   useFocusEffect(
     useCallback(() => {
@@ -204,7 +210,6 @@ export default function Dashboard() {
       filteredGastos.reduce((acc, g) => acc + (Number(g.monto) || 0), 0),
     [filteredGastos]
   );
-  const monthlyBudget = summary?.monthly_budget ?? 0;
   const pct =
     monthlyBudget > 0 ? Math.min((spent / monthlyBudget) * 100, 100) : 0;
   const [c1, c2] = progressColors(pct);

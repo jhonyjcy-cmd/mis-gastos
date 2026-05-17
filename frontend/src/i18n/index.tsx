@@ -832,20 +832,14 @@ const I18nContext = createContext<Ctx | null>(null);
 const STORAGE_KEY = "app_lang";
 
 function detectDeviceLang(): Lang {
-  try {
-    const locales = Localization.getLocales?.() ?? [];
-    for (const l of locales) {
-      const code = (l.languageCode || "").toLowerCase();
-      if ((SUPPORTED_LANGS as string[]).includes(code)) return code as Lang;
-    }
-  } catch {
-    // ignore
-  }
+  // App default is English. The user can still change it manually from the
+  // language picker; that preference is persisted to storage and re-applied
+  // on next launch.
   return "en";
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => detectDeviceLang());
+  const [lang, setLangState] = useState<Lang>("en");
 
   useEffect(() => {
     (async () => {
@@ -853,9 +847,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if ((SUPPORTED_LANGS as string[]).includes(saved as string)) {
         setLangState(saved as Lang);
       } else {
-        const detected = detectDeviceLang();
-        setLangState(detected);
-        storage.setItem(STORAGE_KEY, detected);
+        // No saved preference → default to English. Persist so the same
+        // language is restored next launch (until the user changes it).
+        setLangState("en");
+        storage.setItem(STORAGE_KEY, "en");
       }
     })();
   }, []);
