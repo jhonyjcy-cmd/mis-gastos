@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  RefreshControl,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+
+const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+type Gasto = {
+  id?: number | string;
+  created_at?: string;
+  monto: number;
+  comercio: string;
+  categoria: string;
+  fecha: string;
+};
+
+type Summary = {
+  spent: number;
+  monthly_budget: number;
+  percentage: number;
+  month: string;
+};
+
+const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Comida: "fast-food-outline",
+  Transporte: "car-outline",
+  Compras: "bag-handle-outline",
+  Entretenimiento: "game-controller-outline",
+  Servicios: "construct-outline",
+  Salud: "medkit-outline",
+  Educacion: "school-outline",
+  Hogar: "home-outline",
+  Viajes: "airplane-outline",
+  Otros: "ellipsis-horizontal-circle-outline",
+};
+
+function formatMoney(n: number) {
+  return `$${n.toFixed(2)}`;
+}
+
+function formatDate(iso: string) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y.slice(2)}`;
+}
+
+function progressColors(pct: number): [string, string] {
+  if (pct < 60) return ["#39FF14", "#22C55E"];
+  if (pct < 85) return ["#EAB308", "#F59E0B"];
+  return ["#EF4444", "#DC2626"];
+}
+
+export default function Dashboard() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [gastos, setGastos] = useState<Gasto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const [sRes, gRes] = await Promise.all([
+        fetch(`${BACKEND}/api/summary`),
+        fetch(`${BACKEND}/api/gastos`),
+      ]);
+      const s = await sRes.json();
+      const g = await gRes.json();
+      setSummary(s);
+      setGastos(g.gastos || []);
+    } catch (e) {
+      console.log("fetch error", e);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchAll();
+    }, [fetchAll])
+  );
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const onPickImage = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(
+        "Permiso requerido",
+        "Necesitamos acceso a tu galería para leer la captura.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Reintentar",
+            onPress: async () => {
+              const r = await ImagePicker.requestMediaLibraryPermissionsAsync();
+              if (r.granted) onPickImage();
+            },
+          },
+        ]
+      );
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      base64: true,
+      quality: 0.7,
+    });
+    if (res.canceled) return;
+    const asset = res.assets?.[0];
+    if (!asset?.base64) {
+      Alert.alert("Error", "No se pudo leer la imagen.");
+      return;
+    }
+    router.push({
+      pathname: "/processing",
+      params: { image: asset.base64 },
+    });
+  };
+
+  const pct = Math.min(summary?.percentage ?? 0, 100);
+  const [c1, c2] = progressColors(pct);
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.greeting}>Hola 👋</Text>
+          <Text style={styles.title}>Mis Gastos</Text>
+        </View>
+        <TouchableOpacity
+          testID="open-settings-btn"
+          onPress={() => router.push("/settings")}
+          style={styles.settingsBtn}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="settings-outline" size={22} color="#A1A1AA" />
+        </TouchableOpacity>
+      </View>
+
+      <View testID="budget-card" style={styles.budgetCard}>
+        <Text style={styles.budgetLabel}>PRESUPUESTO MENSUAL</Text>
+        <View style={styles.budgetRow}>
+          <Text style={styles.budgetSpent} testID="budget-spent">
+            {formatMoney(summary?.spent ?? 0)}
+          </Text>
+          <Text style={styles.budgetLimit}>
+            / {formatMoney(summary?.monthly_budget ?? 0)}
+          </Text>
+        </View>
+        <View style={styles.progressTrack}>
+          <LinearGradient
+            colors={[c1, c2]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.progressFill, { width: `${pct}%` }]}
+          />
+        </View>
+        <View style={styles.budgetFooter}>
+          <Text style={[styles.pctText, { color: c1 }]}>{pct.toFixed(0)}%</Text>
+          <Text style={styles.remainingText}>
+            {summary
+              ? `Restante: ${formatMoney(
+                  Math.max(summary.monthly_budget - summary.spent, 0)
+                )}`
+              : ""}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.sectionTitle}>Gastos Recientes</Text>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color="#8B5CF6" />
+        </View>
+      ) : (
+        <FlatList
+          testID="gastos-list"
+          data={gastos}
+          keyExtractor={(item, idx) => String(item.id ?? item.created_at ?? idx)}
+          contentContainerStyle={{ paddingBottom: 140 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                fetchAll();
+              }}
+              tintColor="#8B5CF6"
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="receipt-outline" size={48} color="#3F3F46" />
+              <Text style={styles.emptyText}>
+                Aún no hay gastos. Toca el botón + para agregar el primero.
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View testID={`gasto-${item.id ?? item.created_at}`} style={styles.gastoItem}>
+              <View style={styles.gastoIcon}>
+                <Ionicons
+                  name={CATEGORY_ICONS[item.categoria] || "pricetag-outline"}
+                  size={22}
+                  color="#8B5CF6"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.gastoComercio} numberOfLines={1}>
+                  {item.comercio}
+                </Text>
+                <Text style={styles.gastoMeta}>
+                  {item.categoria} · {formatDate(item.fecha)}
+                </Text>
+              </View>
+              <Text style={styles.gastoAmount}>{formatMoney(item.monto)}</Text>
+            </View>
+          )}
+        />
+      )}
+
+      <TouchableOpacity
+        testID="fab-add-receipt"
+        onPress={onPickImage}
+        activeOpacity={0.85}
+        style={[styles.fab, { bottom: insets.bottom + 24 }]}
+      >
+        <LinearGradient
+          colors={["#A78BFA", "#8B5CF6"]}
+          style={styles.fabInner}
+        >
+          <Ionicons name="add" size={32} color="#fff" />
+        </LinearGradient>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#050505", paddingHorizontal: 20 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 24,
+  },
+  greeting: { color: "#71717A", fontSize: 14, letterSpacing: 0.5 },
+  title: { color: "#FFFFFF", fontSize: 28, fontWeight: "700", marginTop: 2 },
+  settingsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#0F0F13",
+    borderWidth: 1,
+    borderColor: "#27272A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  budgetCard: {
+    backgroundColor: "#0F0F13",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#27272A",
+    padding: 22,
+    marginBottom: 28,
+  },
+  budgetLabel: {
+    color: "#71717A",
+    fontSize: 11,
+    letterSpacing: 1.5,
+    fontWeight: "600",
+  },
+  budgetRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    marginTop: 10,
+  },
+  budgetSpent: {
+    color: "#39FF14",
+    fontSize: 36,
+    fontWeight: "700",
+    letterSpacing: -1,
+  },
+  budgetLimit: {
+    color: "#52525B",
+    fontSize: 16,
+    marginLeft: 8,
+    marginBottom: 6,
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: "#27272A",
+    borderRadius: 4,
+    overflow: "hidden",
+    marginTop: 18,
+  },
+  progressFill: { height: "100%", borderRadius: 4 },
+  budgetFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 12,
+  },
+  pctText: { fontSize: 13, fontWeight: "700" },
+  remainingText: { color: "#A1A1AA", fontSize: 13 },
+  sectionTitle: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+  gastoItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(39,39,42,0.5)",
+  },
+  gastoIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(139,92,246,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  gastoComercio: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  gastoMeta: { color: "#71717A", fontSize: 12, marginTop: 3 },
+  gastoAmount: { color: "#39FF14", fontSize: 16, fontWeight: "700" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  empty: { alignItems: "center", justifyContent: "center", paddingVertical: 60 },
+  emptyText: {
+    color: "#71717A",
+    fontSize: 14,
+    textAlign: "center",
+    marginTop: 14,
+    paddingHorizontal: 30,
+  },
+  fab: {
+    position: "absolute",
+    right: 24,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    shadowColor: "#8B5CF6",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.6,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  fabInner: {
+    flex: 1,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

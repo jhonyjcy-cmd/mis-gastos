@@ -1,0 +1,281 @@
+import { useEffect, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withRepeat,
+  withTiming,
+  withSequence,
+  Easing,
+  cancelAnimation,
+} from "react-native-reanimated";
+
+const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+export default function Processing() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ image?: string }>();
+  const [stage, setStage] = useState<"loading" | "success" | "error">(
+    "loading"
+  );
+  const [errorMsg, setErrorMsg] = useState<string>("");
+  const [result, setResult] = useState<{
+    monto: number;
+    comercio: string;
+    categoria: string;
+    fecha: string;
+  } | null>(null);
+
+  const scale = useSharedValue(1);
+  const glow = useSharedValue(0.4);
+  const rotate = useSharedValue(0);
+
+  useEffect(() => {
+    scale.value = withRepeat(
+      withSequence(
+        withTiming(1.15, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+    glow.value = withRepeat(
+      withSequence(
+        withTiming(0.9, { duration: 900 }),
+        withTiming(0.4, { duration: 900 })
+      ),
+      -1,
+      false
+    );
+    rotate.value = withRepeat(
+      withTiming(360, { duration: 3500, easing: Easing.linear }),
+      -1,
+      false
+    );
+    return () => {
+      cancelAnimation(scale);
+      cancelAnimation(glow);
+      cancelAnimation(rotate);
+    };
+  }, [scale, glow, rotate]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+    opacity: glow.value,
+  }));
+  const rotateStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value}deg` }],
+  }));
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      if (!params.image) {
+        setStage("error");
+        setErrorMsg("No se recibió ninguna imagen.");
+        return;
+      }
+      try {
+        const r = await fetch(`${BACKEND}/api/process-receipt`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_base64: params.image }),
+        });
+        const body = await r.json();
+        if (cancelled) return;
+        if (!r.ok) {
+          setStage("error");
+          setErrorMsg(body?.detail || "Error procesando la imagen.");
+          return;
+        }
+        setResult(body.extracted);
+        setStage("success");
+        setTimeout(() => {
+          if (!cancelled) router.replace("/");
+        }, 1800);
+      } catch (e: any) {
+        if (cancelled) return;
+        setStage("error");
+        setErrorMsg(String(e?.message || e));
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [params.image, router]);
+
+  return (
+    <View style={styles.container}>
+      {stage === "loading" && (
+        <>
+          <View style={styles.animWrapper}>
+            <Animated.View style={[styles.glow, pulseStyle]} />
+            <Animated.View style={[styles.ring, rotateStyle]} />
+            <View style={styles.iconCircle}>
+              <Ionicons name="sparkles" size={42} color="#8B5CF6" />
+            </View>
+          </View>
+          <Text testID="loading-text" style={styles.loadingText}>
+            La IA está leyendo tu captura...
+          </Text>
+          <Text style={styles.subText}>
+            Extrayendo monto, comercio y categoría
+          </Text>
+        </>
+      )}
+
+      {stage === "success" && result && (
+        <View style={styles.resultBox} testID="success-box">
+          <View style={styles.successIcon}>
+            <Ionicons name="checkmark" size={40} color="#39FF14" />
+          </View>
+          <Text style={styles.successTitle}>¡Gasto registrado!</Text>
+          <View style={styles.resultRow}>
+            <Text style={styles.resultLabel}>Comercio</Text>
+            <Text style={styles.resultValue}>{result.comercio}</Text>
+          </View>
+          <View style={styles.resultRow}>
+            <Text style={styles.resultLabel}>Categoría</Text>
+            <Text style={styles.resultValue}>{result.categoria}</Text>
+          </View>
+          <View style={styles.resultRow}>
+            <Text style={styles.resultLabel}>Fecha</Text>
+            <Text style={styles.resultValue}>{result.fecha}</Text>
+          </View>
+          <View style={styles.resultRow}>
+            <Text style={styles.resultLabel}>Monto</Text>
+            <Text style={[styles.resultValue, { color: "#39FF14" }]}>
+              ${result.monto.toFixed(2)}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {stage === "error" && (
+        <View style={styles.errorBox} testID="error-box">
+          <Ionicons name="alert-circle" size={56} color="#EF4444" />
+          <Text style={styles.errorTitle}>Ups, algo salió mal</Text>
+          <Text style={styles.errorMsg}>{errorMsg}</Text>
+          <TouchableOpacity
+            testID="error-back-btn"
+            onPress={() => router.replace("/")}
+            style={styles.backBtn}
+          >
+            <Text style={styles.backBtnText}>Volver al Dashboard</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#050505",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  animWrapper: {
+    width: 180,
+    height: 180,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 36,
+  },
+  glow: {
+    position: "absolute",
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: "rgba(139,92,246,0.35)",
+  },
+  ring: {
+    position: "absolute",
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 2,
+    borderColor: "transparent",
+    borderTopColor: "#8B5CF6",
+    borderRightColor: "#A78BFA",
+  },
+  iconCircle: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "#0F0F13",
+    borderWidth: 1,
+    borderColor: "#27272A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    color: "#8B5CF6",
+    fontSize: 18,
+    fontWeight: "600",
+    textAlign: "center",
+    letterSpacing: 0.5,
+  },
+  subText: { color: "#71717A", fontSize: 13, marginTop: 8 },
+  resultBox: {
+    width: "100%",
+    backgroundColor: "#0F0F13",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#27272A",
+    padding: 24,
+  },
+  successIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(57,255,20,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    marginBottom: 14,
+  },
+  successTitle: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 20,
+  },
+  resultRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(39,39,42,0.5)",
+  },
+  resultLabel: { color: "#71717A", fontSize: 13 },
+  resultValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  errorBox: { alignItems: "center", padding: 12 },
+  errorTitle: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "700",
+    marginTop: 14,
+  },
+  errorMsg: {
+    color: "#A1A1AA",
+    fontSize: 14,
+    textAlign: "center",
+    marginTop: 10,
+    paddingHorizontal: 20,
+  },
+  backBtn: {
+    marginTop: 28,
+    backgroundColor: "#8B5CF6",
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: 14,
+  },
+  backBtnText: { color: "#FFFFFF", fontWeight: "700" },
+});

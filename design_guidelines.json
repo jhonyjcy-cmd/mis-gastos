@@ -1,0 +1,75 @@
+{
+  "theme": "dark",
+  "archetype": "Electric & Neon",
+  "colors": {
+    "background": "#050505",
+    "surface": "#0F0F13",
+    "surface_glass": "rgba(15, 15, 19, 0.7)",
+    "border": "#27272A",
+    "primary": "#8B5CF6",
+    "primary_hover": "#A78BFA",
+    "accent_money": "#39FF14",
+    "accent_danger": "#EF4444",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "text_muted": "#71717A"
+  },
+  "typography": {
+    "heading_font": "Outfit",
+    "body_font": "Manrope",
+    "mono_font": "JetBrains Mono",
+    "scale": {
+      "h1": "text-4xl tracking-tighter font-bold",
+      "h2": "text-2xl tracking-tight font-semibold",
+      "h3": "text-xl font-medium",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm tracking-wide",
+      "numbers": "font-mono font-medium"
+    }
+  },
+  "spacing_and_layout": {
+    "container_padding": "p-6",
+    "gap_large": "gap-8",
+    "gap_small": "gap-4",
+    "border_radius_large": "rounded-3xl",
+    "border_radius_medium": "rounded-xl"
+  },
+  "components": {
+    "budget_card": {
+      "classes": "bg-[#0F0F13] border border-[#27272A] rounded-3xl p-6 shadow-lg",
+      "progress_bar": {
+        "track": "h-2 w-full bg-[#27272A] rounded-full overflow-hidden mt-4",
+        "fill_gradient": "bg-gradient-to-r from-[#39FF14] to-[#EF4444] h-full"
+      }
+    },
+    "expense_list_item": {
+      "classes": "flex flex-row items-center justify-between py-4 border-b border-[#27272A]/50",
+      "icon_container": "w-12 h-12 rounded-full bg-[#8B5CF6]/10 flex items-center justify-center",
+      "icon_color": "#8B5CF6",
+      "amount_text": "text-[#39FF14] font-mono text-lg font-medium"
+    },
+    "fab": {
+      "classes": "absolute bottom-8 right-8 w-16 h-16 rounded-full bg-[#8B5CF6] flex items-center justify-center shadow-[0_0_24px_rgba(139,92,246,0.6)]"
+    },
+    "loading_screen": {
+      "container": "flex flex-col items-center justify-center flex-1 bg-[#050505] p-6",
+      "text": "text-[#8B5CF6] font-mono text-lg mt-8 text-center",
+      "animation_wrapper": "relative w-32 h-32 flex items-center justify-center"
+    }
+  },
+  "interactions": {
+    "hover_state": "opacity-80 transition-opacity",
+    "active_state": "scale-95 transition-transform"
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "install_command": "yarn add @phosphor-icons/react"
+  },
+  "media": {
+    "image_urls": []
+  },
+  "testing": {
+    "data_testid_rules": "All interactive elements (FAB, expense items, settings button) must have data-testid attributes in kebab-case."
+  },
+  "instructions_to_main_agent": "Use Tailwind CSS (or NativeWind for React Native Expo) for styling. Ensure files are .js, not .tsx. Apply the color palette strictly. Avoid generic card designs; use the 'budget_card' specs for a sleek tech feel. Use JetBrains Mono for all numeric amounts to give an analytical vibe. Implement the FAB with a strong purple glow. For the loading screen, use the text 'La IA está leyendo tu captura...' with a glowing pulsing effect."
+}
