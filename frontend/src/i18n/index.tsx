@@ -7,9 +7,25 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import * as Localization from "expo-localization";
 import { storage } from "@/src/utils/storage";
 
 export type Lang = "es" | "en";
+
+const SUPPORTED: Lang[] = ["es", "en"];
+
+function detectDeviceLang(): Lang {
+  try {
+    const locales = Localization.getLocales?.() ?? [];
+    for (const l of locales) {
+      const code = (l.languageCode || "").toLowerCase();
+      if (SUPPORTED.includes(code as Lang)) return code as Lang;
+    }
+  } catch {
+    // ignore
+  }
+  return "en";
+}
 
 const DICT = {
   es: {

@@ -32,6 +32,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-localization",
       [
         "expo-image-picker",
         {
@@ -46,7 +47,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#000"
         }
-      ]
+      ],
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true
