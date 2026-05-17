@@ -9,11 +9,13 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
+import { exportExpensesCsv } from "@/src/utils/export";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -24,6 +26,7 @@ export default function Settings() {
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -61,6 +64,32 @@ export default function Settings() {
     }
   };
 
+  const onExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const r = await fetch(`${BACKEND}/api/gastos`);
+      const j = await r.json();
+      const rows = (j?.gastos || []) as Array<{
+        fecha: string;
+        comercio: string;
+        categoria: string;
+        monto: number;
+        created_at?: string;
+      }>;
+      if (!rows.length) {
+        Alert.alert(t.exportCsv, t.noDataToExport);
+        return;
+      }
+      await exportExpensesCsv(rows);
+    } catch (e) {
+      console.log("export error", e);
+      Alert.alert(t.errorTitle, t.exportError);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -78,11 +107,9 @@ export default function Settings() {
         <View style={{ width: 44 }} />
       </View>
 
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.label}>{t.monthlyBudget}</Text>
-        <Text style={styles.helper}>
-          {t.budgetHelper}
-        </Text>
+        <Text style={styles.helper}>{t.budgetHelper}</Text>
 
         {loading ? (
           <ActivityIndicator color="#8B5CF6" style={{ marginTop: 24 }} />
@@ -115,7 +142,30 @@ export default function Settings() {
             <Text style={styles.saveText}>{t.save}</Text>
           )}
         </TouchableOpacity>
-      </View>
+
+        <View style={styles.separator} />
+
+        <TouchableOpacity
+          testID="export-csv-btn"
+          onPress={onExport}
+          disabled={exporting}
+          style={[styles.exportBtn, exporting && { opacity: 0.6 }]}
+          activeOpacity={0.8}
+        >
+          <View style={styles.exportIcon}>
+            {exporting ? (
+              <ActivityIndicator color="#39FF14" />
+            ) : (
+              <Ionicons name="share-outline" size={22} color="#39FF14" />
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.exportTitle}>{t.exportCsv}</Text>
+            <Text style={styles.exportSub}>.csv · Excel / Sheets / Numbers</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#52525B" />
+        </TouchableOpacity>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -138,7 +188,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
-  content: { padding: 24 },
+  content: { padding: 24, paddingBottom: 60 },
   label: {
     color: "#71717A",
     fontSize: 11,
@@ -184,4 +234,31 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   saveText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  separator: {
+    height: 1,
+    backgroundColor: "#1F1F23",
+    marginVertical: 32,
+  },
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#0F0F13",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#27272A",
+    padding: 16,
+    gap: 14,
+  },
+  exportIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(57,255,20,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(57,255,20,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  exportTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  exportSub: { color: "#71717A", fontSize: 12, marginTop: 2 },
 });

@@ -18,6 +18,8 @@ import { useI18n, LANG_LABEL } from "@/src/i18n";
 import { formatMoney, formatDate } from "@/src/utils/format";
 import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
+import MonthSelector from "@/src/components/MonthSelector";
+import CategoryDonut from "@/src/components/CategoryDonut";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -78,6 +80,12 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  // YYYY-MM string or "all". Defaults to current month.
+  const [monthFilter, setMonthFilter] = useState<string>(() => {
+    const d = new Date();
+    const m = d.getMonth() + 1;
+    return `${d.getFullYear()}-${m < 10 ? `0${m}` : m}`;
+  });
 
   const fetchAll = useCallback(async () => {
     try {
@@ -186,9 +194,15 @@ export default function Dashboard() {
 
   // Real-time spent total computed locally from the visible list so the UI
   // updates instantly on add/edit/delete without waiting for /api/summary.
+  const filteredGastos = useMemo(() => {
+    if (monthFilter === "all") return gastos;
+    return gastos.filter((g) => (g.fecha || "").startsWith(monthFilter));
+  }, [gastos, monthFilter]);
+
   const spent = useMemo(
-    () => gastos.reduce((acc, g) => acc + (Number(g.monto) || 0), 0),
-    [gastos]
+    () =>
+      filteredGastos.reduce((acc, g) => acc + (Number(g.monto) || 0), 0),
+    [filteredGastos]
   );
   const monthlyBudget = summary?.monthly_budget ?? 0;
   const pct =
@@ -271,7 +285,21 @@ export default function Dashboard() {
       ) : (
         <FlatList
           testID="gastos-list"
-          data={gastos}
+          data={filteredGastos}
+          ListHeaderComponent={
+            <>
+              <MonthSelector
+                value={monthFilter}
+                onChange={setMonthFilter}
+                lang={lang}
+                allLabel={t.allMonths}
+              />
+              <CategoryDonut
+                data={filteredGastos}
+                title={t.byCategory}
+              />
+            </>
+          }
           keyExtractor={(item, idx) =>
             String(item.created_at ?? item.id ?? idx)
           }

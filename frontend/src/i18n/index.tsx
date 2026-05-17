@@ -244,6 +244,12 @@ type Pack = {
   dateFormat: string;
   invalidAmount: string;
   selectLanguage: string;
+  byCategory: string;
+  allMonths: string;
+  exportCsv: string;
+  exportError: string;
+  exportShareTitle: string;
+  noDataToExport: string;
 };
 
 const PACKS: Record<Lang, Pack> = {
@@ -296,6 +302,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Use the format YYYY-MM-DD.",
     invalidAmount: "Invalid amount",
     selectLanguage: "Select language",
+    byCategory: "By category",
+    allMonths: "All time",
+    exportCsv: "Export to CSV",
+    exportError: "Could not export the file.",
+    exportShareTitle: "My Expenses Export",
+    noDataToExport: "No expenses to export yet.",
   },
   es: {
     greeting: "Hola",
@@ -346,6 +358,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Usa el formato YYYY-MM-DD.",
     invalidAmount: "Monto inválido",
     selectLanguage: "Selecciona idioma",
+    byCategory: "Por categoría",
+    allMonths: "Todo el tiempo",
+    exportCsv: "Exportar a CSV",
+    exportError: "No se pudo exportar el archivo.",
+    exportShareTitle: "Exportación de Mis Gastos",
+    noDataToExport: "Aún no hay gastos para exportar.",
   },
   fr: {
     greeting: "Bonjour",
@@ -397,6 +415,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Utilisez le format AAAA-MM-JJ.",
     invalidAmount: "Montant invalide",
     selectLanguage: "Choisir la langue",
+    byCategory: "Par catégorie",
+    allMonths: "Toute la période",
+    exportCsv: "Exporter en CSV",
+    exportError: "Impossible d'exporter le fichier.",
+    exportShareTitle: "Export Mes Dépenses",
+    noDataToExport: "Aucune dépense à exporter.",
   },
   de: {
     greeting: "Hallo",
@@ -449,6 +473,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Format JJJJ-MM-TT verwenden.",
     invalidAmount: "Ungültiger Betrag",
     selectLanguage: "Sprache wählen",
+    byCategory: "Nach Kategorie",
+    allMonths: "Gesamter Zeitraum",
+    exportCsv: "Als CSV exportieren",
+    exportError: "Datei konnte nicht exportiert werden.",
+    exportShareTitle: "Export Meine Ausgaben",
+    noDataToExport: "Noch keine Ausgaben zum Exportieren.",
   },
   pt: {
     greeting: "Olá",
@@ -501,6 +531,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Use o formato AAAA-MM-DD.",
     invalidAmount: "Valor inválido",
     selectLanguage: "Selecionar idioma",
+    byCategory: "Por categoria",
+    allMonths: "Todo o período",
+    exportCsv: "Exportar para CSV",
+    exportError: "Não foi possível exportar o ficheiro.",
+    exportShareTitle: "Exportação das Minhas Despesas",
+    noDataToExport: "Ainda não há despesas para exportar.",
   },
   it: {
     greeting: "Ciao",
@@ -552,6 +588,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Usa il formato AAAA-MM-GG.",
     invalidAmount: "Importo non valido",
     selectLanguage: "Seleziona lingua",
+    byCategory: "Per categoria",
+    allMonths: "Tutto il periodo",
+    exportCsv: "Esporta in CSV",
+    exportError: "Impossibile esportare il file.",
+    exportShareTitle: "Esportazione Le Mie Spese",
+    noDataToExport: "Nessuna spesa da esportare.",
   },
   ja: {
     greeting: "こんにちは",
@@ -602,6 +644,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "YYYY-MM-DD形式を使用してください。",
     invalidAmount: "無効な金額",
     selectLanguage: "言語を選択",
+    byCategory: "カテゴリ別",
+    allMonths: "全期間",
+    exportCsv: "CSVにエクスポート",
+    exportError: "ファイルをエクスポートできませんでした。",
+    exportShareTitle: "支出のエクスポート",
+    noDataToExport: "エクスポートする支出がありません。",
   },
   zh: {
     greeting: "你好",
@@ -651,6 +699,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "请使用 YYYY-MM-DD 格式。",
     invalidAmount: "无效金额",
     selectLanguage: "选择语言",
+    byCategory: "按类别",
+    allMonths: "全部时间",
+    exportCsv: "导出为 CSV",
+    exportError: "无法导出文件。",
+    exportShareTitle: "我的支出导出",
+    noDataToExport: "暂无支出可导出。",
   },
   ko: {
     greeting: "안녕하세요",
@@ -701,6 +755,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "YYYY-MM-DD 형식을 사용하세요.",
     invalidAmount: "잘못된 금액",
     selectLanguage: "언어 선택",
+    byCategory: "카테고리별",
+    allMonths: "전체 기간",
+    exportCsv: "CSV로 내보내기",
+    exportError: "파일을 내보낼 수 없습니다.",
+    exportShareTitle: "내 지출 내보내기",
+    noDataToExport: "내보낼 지출이 없습니다.",
   },
   ru: {
     greeting: "Привет",
@@ -752,6 +812,12 @@ const PACKS: Record<Lang, Pack> = {
     dateFormat: "Используйте формат ГГГГ-ММ-ДД.",
     invalidAmount: "Неверная сумма",
     selectLanguage: "Выберите язык",
+    byCategory: "По категориям",
+    allMonths: "За всё время",
+    exportCsv: "Экспорт в CSV",
+    exportError: "Не удалось экспортировать файл.",
+    exportShareTitle: "Экспорт моих расходов",
+    noDataToExport: "Нет расходов для экспорта.",
   },
 };
 
