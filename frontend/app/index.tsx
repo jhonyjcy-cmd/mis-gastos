@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { useI18n } from "@/src/i18n";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -66,6 +67,7 @@ function progressColors(pct: number): [string, string] {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t, lang, toggle, catLabel } = useI18n();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,14 +122,12 @@ export default function Dashboard() {
 
   const confirmDelete = (item: Gasto) => {
     Alert.alert(
-      "Eliminar gasto",
-      `¿Seguro que quieres eliminar el gasto de ${item.comercio} ($${item.monto.toFixed(
-        2
-      )})?`,
+      t.deleteGasto,
+      t.confirmDelete(item.comercio, item.monto),
       [
-        { text: "Cancelar", style: "cancel" },
+        { text: t.cancel, style: "cancel" },
         {
-          text: "Eliminar",
+          text: t.delete,
           style: "destructive",
           onPress: () => onDelete(item),
         },
@@ -153,12 +153,12 @@ export default function Dashboard() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(
-        "Permiso requerido",
-        "Necesitamos acceso a tu galería para leer la captura.",
+        t.permRequired,
+        t.permGalleryMsg,
         [
-          { text: "Cancelar", style: "cancel" },
+          { text: t.cancel, style: "cancel" },
           {
-            text: "Reintentar",
+            text: t.retry,
             onPress: async () => {
               const r = await ImagePicker.requestMediaLibraryPermissionsAsync();
               if (r.granted) onPickImage();
@@ -177,7 +177,7 @@ export default function Dashboard() {
     if (res.canceled) return;
     const asset = res.assets?.[0];
     if (!asset?.base64) {
-      Alert.alert("Error", "No se pudo leer la imagen.");
+      Alert.alert(t.errorTitle, t.couldNotReadImage);
       return;
     }
     router.push({
@@ -193,21 +193,34 @@ export default function Dashboard() {
     <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.greeting}>Hola 👋</Text>
-          <Text style={styles.title}>Mis Gastos</Text>
+          <Text style={styles.greeting}>{t.greeting} 👋</Text>
+          <Text style={styles.title}>{t.appTitle}</Text>
         </View>
-        <TouchableOpacity
-          testID="open-settings-btn"
-          onPress={() => router.push("/settings")}
-          style={styles.settingsBtn}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="settings-outline" size={22} color="#A1A1AA" />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            testID="lang-toggle-btn"
+            onPress={toggle}
+            style={styles.langBtn}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="globe-outline" size={18} color="#A78BFA" />
+            <Text style={styles.langText}>
+              {lang === "es" ? "ES" : "EN"}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="open-settings-btn"
+            onPress={() => router.push("/settings")}
+            style={styles.settingsBtn}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="settings-outline" size={22} color="#A1A1AA" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View testID="budget-card" style={styles.budgetCard}>
-        <Text style={styles.budgetLabel}>PRESUPUESTO MENSUAL</Text>
+        <Text style={styles.budgetLabel}>{t.budgetLabel}</Text>
         <View style={styles.budgetRow}>
           <Text style={styles.budgetSpent} testID="budget-spent">
             {formatMoney(summary?.spent ?? 0)}
@@ -228,7 +241,7 @@ export default function Dashboard() {
           <Text style={[styles.pctText, { color: c1 }]}>{pct.toFixed(0)}%</Text>
           <Text style={styles.remainingText}>
             {summary
-              ? `Restante: ${formatMoney(
+              ? `${t.remaining}: ${formatMoney(
                   Math.max(summary.monthly_budget - summary.spent, 0)
                 )}`
               : ""}
@@ -236,7 +249,7 @@ export default function Dashboard() {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Gastos Recientes</Text>
+      <Text style={styles.sectionTitle}>{t.recentTitle}</Text>
 
       {loading ? (
         <View style={styles.center}>
@@ -262,7 +275,7 @@ export default function Dashboard() {
             <View style={styles.empty}>
               <Ionicons name="receipt-outline" size={48} color="#3F3F46" />
               <Text style={styles.emptyText}>
-                Aún no hay gastos. Toca el botón + para agregar el primero.
+                {t.emptyList}
               </Text>
             </View>
           }
@@ -287,7 +300,7 @@ export default function Dashboard() {
                   {item.comercio}
                 </Text>
                 <Text style={styles.gastoMeta}>
-                  {item.categoria} · {formatDate(item.fecha)}
+                  {catLabel(item.categoria)} · {formatDate(item.fecha)}
                 </Text>
               </View>
               <Text style={styles.gastoAmount}>{formatMoney(item.monto)}</Text>
@@ -340,6 +353,24 @@ const styles = StyleSheet.create({
     borderColor: "#27272A",
     alignItems: "center",
     justifyContent: "center",
+  },
+  headerActions: { flexDirection: "row", gap: 10, alignItems: "center" },
+  langBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(139,92,246,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(139,92,246,0.45)",
+  },
+  langText: {
+    color: "#A78BFA",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
   budgetCard: {
     backgroundColor: "#0F0F13",

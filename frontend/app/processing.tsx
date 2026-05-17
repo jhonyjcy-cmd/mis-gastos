@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useI18n } from "@/src/i18n";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -17,6 +18,7 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Processing() {
   const router = useRouter();
   const params = useLocalSearchParams<{ image?: string }>();
+  const { t, catLabel } = useI18n();
   const [stage, setStage] = useState<"loading" | "success" | "error">(
     "loading"
   );
@@ -74,7 +76,7 @@ export default function Processing() {
     const run = async () => {
       if (!params.image) {
         setStage("error");
-        setErrorMsg("No se recibió ninguna imagen.");
+        setErrorMsg(t.noImage);
         return;
       }
       try {
@@ -87,7 +89,7 @@ export default function Processing() {
         if (cancelled) return;
         if (!r.ok) {
           setStage("error");
-          setErrorMsg(body?.detail || "Error procesando la imagen.");
+          setErrorMsg(body?.detail || t.aiError);
           return;
         }
         setResult(body.extracted);
@@ -119,10 +121,10 @@ export default function Processing() {
             </View>
           </View>
           <Text testID="loading-text" style={styles.loadingText}>
-            La IA está leyendo tu captura...
+            {t.loadingTitle}
           </Text>
           <Text style={styles.subText}>
-            Extrayendo monto, comercio y categoría
+            {t.loadingSub}
           </Text>
         </>
       )}
@@ -132,21 +134,21 @@ export default function Processing() {
           <View style={styles.successIcon}>
             <Ionicons name="checkmark" size={40} color="#39FF14" />
           </View>
-          <Text style={styles.successTitle}>¡Gasto registrado!</Text>
+          <Text style={styles.successTitle}>{t.receiptSaved}</Text>
           <View style={styles.resultRow}>
-            <Text style={styles.resultLabel}>Comercio</Text>
+            <Text style={styles.resultLabel}>{t.merchant}</Text>
             <Text style={styles.resultValue}>{result.comercio}</Text>
           </View>
           <View style={styles.resultRow}>
-            <Text style={styles.resultLabel}>Categoría</Text>
-            <Text style={styles.resultValue}>{result.categoria}</Text>
+            <Text style={styles.resultLabel}>{t.category}</Text>
+            <Text style={styles.resultValue}>{catLabel(result.categoria)}</Text>
           </View>
           <View style={styles.resultRow}>
-            <Text style={styles.resultLabel}>Fecha</Text>
+            <Text style={styles.resultLabel}>{t.date}</Text>
             <Text style={styles.resultValue}>{result.fecha}</Text>
           </View>
           <View style={styles.resultRow}>
-            <Text style={styles.resultLabel}>Monto</Text>
+            <Text style={styles.resultLabel}>{t.amount}</Text>
             <Text style={[styles.resultValue, { color: "#39FF14" }]}>
               ${result.monto.toFixed(2)}
             </Text>
@@ -157,14 +159,14 @@ export default function Processing() {
       {stage === "error" && (
         <View style={styles.errorBox} testID="error-box">
           <Ionicons name="alert-circle" size={56} color="#EF4444" />
-          <Text style={styles.errorTitle}>Ups, algo salió mal</Text>
+          <Text style={styles.errorTitle}>{t.oopsError}</Text>
           <Text style={styles.errorMsg}>{errorMsg}</Text>
           <TouchableOpacity
             testID="error-back-btn"
             onPress={() => router.replace("/")}
             style={styles.backBtn}
           >
-            <Text style={styles.backBtnText}>Volver al Dashboard</Text>
+            <Text style={styles.backBtnText}>{t.backToDashboard}</Text>
           </TouchableOpacity>
         </View>
       )}

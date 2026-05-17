@@ -14,6 +14,7 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useI18n } from "@/src/i18n";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -33,6 +34,7 @@ const CATEGORIES = [
 export default function EditGasto() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t, catLabel } = useI18n();
   const params = useLocalSearchParams<{
     created_at: string;
     comercio?: string;
@@ -50,15 +52,15 @@ export default function EditGasto() {
   const save = async () => {
     const m = parseFloat(monto.replace(",", "."));
     if (isNaN(m) || m < 0) {
-      Alert.alert("Monto inválido", "Ingresa un número positivo.");
+      Alert.alert(t.invalidAmount, t.enterPositive);
       return;
     }
     if (!comercio.trim()) {
-      Alert.alert("Comercio inválido", "El comercio no puede estar vacío.");
+      Alert.alert(t.invalidMerchant, t.merchantEmpty);
       return;
     }
     if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-      Alert.alert("Fecha inválida", "Usa el formato YYYY-MM-DD.");
+      Alert.alert(t.invalidDate, t.dateFormat);
       return;
     }
     setSaving(true);
@@ -77,7 +79,7 @@ export default function EditGasto() {
       if (!r.ok) throw new Error("save error");
       router.back();
     } catch {
-      Alert.alert("Error", "No se pudo guardar el gasto.");
+      Alert.alert(t.errorTitle, t.saveError);
     } finally {
       setSaving(false);
     }
@@ -96,23 +98,23 @@ export default function EditGasto() {
         >
           <Ionicons name="close" size={24} color="#FFFFFF" />
         </TouchableOpacity>
-        <Text style={styles.title}>Editar Gasto</Text>
+        <Text style={styles.title}>{t.editGasto}</Text>
         <View style={{ width: 44 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.label}>COMERCIO</Text>
+        <Text style={styles.label}>{t.merchantLabel}</Text>
         <TextInput
           testID="edit-comercio"
           value={comercio}
           onChangeText={setComercio}
           style={styles.input}
-          placeholder="Nombre del comercio"
+          placeholder={t.merchant}
           placeholderTextColor="#52525B"
           selectionColor="#8B5CF6"
         />
 
-        <Text style={[styles.label, { marginTop: 22 }]}>MONTO</Text>
+        <Text style={[styles.label, { marginTop: 22 }]}>{t.amountLabel}</Text>
         <View style={styles.amountWrap}>
           <Text style={styles.currency}>$</Text>
           <TextInput
@@ -127,7 +129,7 @@ export default function EditGasto() {
           />
         </View>
 
-        <Text style={[styles.label, { marginTop: 22 }]}>CATEGORÍA</Text>
+        <Text style={[styles.label, { marginTop: 22 }]}>{t.categoryLabel}</Text>
         <View style={styles.chipWrap}>
           {CATEGORIES.map((c) => {
             const active = c === categoria;
@@ -142,14 +144,14 @@ export default function EditGasto() {
                 <Text
                   style={[styles.chipText, active && styles.chipTextActive]}
                 >
-                  {c}
+                  {catLabel(c)}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={[styles.label, { marginTop: 22 }]}>FECHA (YYYY-MM-DD)</Text>
+        <Text style={[styles.label, { marginTop: 22 }]}>{t.dateLabel}</Text>
         <TextInput
           testID="edit-fecha"
           value={fecha}
@@ -170,7 +172,7 @@ export default function EditGasto() {
           {saving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveText}>Guardar cambios</Text>
+            <Text style={styles.saveText}>{t.saveChanges}</Text>
           )}
         </TouchableOpacity>
       </ScrollView>

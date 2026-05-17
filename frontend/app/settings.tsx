@@ -13,12 +13,14 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useI18n } from "@/src/i18n";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,7 +42,7 @@ export default function Settings() {
   const save = async () => {
     const num = parseFloat(budget.replace(",", "."));
     if (isNaN(num) || num < 0) {
-      Alert.alert("Valor inválido", "Ingresa un número positivo.");
+      Alert.alert(t.invalidValue, t.enterPositive);
       return;
     }
     setSaving(true);
@@ -53,7 +55,7 @@ export default function Settings() {
       if (!r.ok) throw new Error("save error");
       router.back();
     } catch {
-      Alert.alert("Error", "No se pudo guardar el presupuesto.");
+      Alert.alert(t.errorTitle, t.saveError);
     } finally {
       setSaving(false);
     }
@@ -72,15 +74,14 @@ export default function Settings() {
         >
           <Ionicons name="close" size={24} color="#FFFFFF" />
         </TouchableOpacity>
-        <Text style={styles.title}>Ajustes</Text>
+        <Text style={styles.title}>{t.settingsTitle}</Text>
         <View style={{ width: 44 }} />
       </View>
 
       <View style={styles.content}>
-        <Text style={styles.label}>PRESUPUESTO MENSUAL</Text>
+        <Text style={styles.label}>{t.monthlyBudget}</Text>
         <Text style={styles.helper}>
-          Define cuánto puedes gastar al mes. La barra de progreso cambiará de
-          color al acercarte al límite.
+          {t.budgetHelper}
         </Text>
 
         {loading ? (
@@ -111,7 +112,7 @@ export default function Settings() {
           {saving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveText}>Guardar</Text>
+            <Text style={styles.saveText}>{t.save}</Text>
           )}
         </TouchableOpacity>
       </View>
