@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -183,7 +183,15 @@ export default function Dashboard() {
     });
   };
 
-  const pct = Math.min(summary?.percentage ?? 0, 100);
+  // Real-time spent total computed locally from the visible list so the UI
+  // updates instantly on add/edit/delete without waiting for /api/summary.
+  const spent = useMemo(
+    () => gastos.reduce((acc, g) => acc + (Number(g.monto) || 0), 0),
+    [gastos]
+  );
+  const monthlyBudget = summary?.monthly_budget ?? 0;
+  const pct =
+    monthlyBudget > 0 ? Math.min((spent / monthlyBudget) * 100, 100) : 0;
   const [c1, c2] = progressColors(pct);
   const langFlag = LANG_LABEL[lang]?.flag ?? "🌐";
 
@@ -226,10 +234,10 @@ export default function Dashboard() {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {formatMoney(summary?.spent ?? 0, lang)}
+            {formatMoney(spent, lang)}
           </Text>
           <Text style={styles.budgetLimit} numberOfLines={1}>
-            / {formatMoney(summary?.monthly_budget ?? 0, lang)}
+            / {formatMoney(monthlyBudget, lang)}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -245,7 +253,7 @@ export default function Dashboard() {
           <Text style={styles.remainingText}>
             {summary
               ? `${t.remaining}: ${formatMoney(
-                  Math.max(summary.monthly_budget - summary.spent, 0),
+                  Math.max(monthlyBudget - spent, 0),
                   lang
                 )}`
               : ""}

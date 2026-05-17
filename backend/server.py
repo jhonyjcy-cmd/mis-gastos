@@ -314,16 +314,12 @@ async def set_budget(payload: BudgetUpdate):
 @api_router.get("/summary")
 async def get_summary():
     rows = await supabase_list_gastos()
-    now = datetime.now(timezone.utc)
-    ym = now.strftime("%Y-%m")
     spent = 0.0
     for g in rows:
-        fecha = str(g.get("fecha", ""))
-        if fecha.startswith(ym):
-            try:
-                spent += float(g.get("monto", 0) or 0)
-            except Exception:
-                pass
+        try:
+            spent += float(g.get("monto", 0) or 0)
+        except Exception:
+            pass
 
     budget_doc = await db.settings.find_one({"_id": "budget"}, {"_id": 0})
     budget = float(budget_doc.get("monthly_budget", 500.0)) if budget_doc else 500.0
@@ -333,7 +329,8 @@ async def get_summary():
         "spent": round(spent, 2),
         "monthly_budget": budget,
         "percentage": round(pct, 2),
-        "month": ym,
+        "month": datetime.now(timezone.utc).strftime("%Y-%m"),
+        "count": len(rows),
     }
 
 
