@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,27 +14,110 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useI18n } from "@/src/i18n";
+import { useI18n, CATEGORY_KEYS } from "@/src/i18n";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-const CATEGORIES = [
-  "Comida",
-  "Transporte",
-  "Compras",
-  "Entretenimiento",
-  "Servicios",
-  "Salud",
-  "Educacion",
-  "Hogar",
-  "Viajes",
-  "Otros",
-];
+// Map any incoming category value (in any of the supported languages) to its
+// canonical English key. Falls back to "Others".
+const REVERSE_LOOKUP: Record<string, string> = {
+  // Spanish
+  Comida: "Food",
+  Transporte: "Transport",
+  Compras: "Shopping",
+  Entretenimiento: "Entertainment",
+  Servicios: "Services",
+  Salud: "Health",
+  Educacion: "Education",
+  Educación: "Education",
+  Hogar: "Home",
+  Viajes: "Travel",
+  Otros: "Others",
+  // French
+  Alimentation: "Food",
+  Achats: "Shopping",
+  Loisirs: "Entertainment",
+  Santé: "Health",
+  Éducation: "Education",
+  Maison: "Home",
+  Voyages: "Travel",
+  Autres: "Others",
+  // German
+  Essen: "Food",
+  Einkaufen: "Shopping",
+  Unterhaltung: "Entertainment",
+  Dienstleistungen: "Services",
+  Gesundheit: "Health",
+  Bildung: "Education",
+  Zuhause: "Home",
+  Reisen: "Travel",
+  Sonstiges: "Others",
+  // Portuguese
+  Entretenimento: "Entertainment",
+  Serviços: "Services",
+  Saúde: "Health",
+  Educação: "Education",
+  Casa: "Home",
+  Viagens: "Travel",
+  Outros: "Others",
+  // Italian
+  Cibo: "Food",
+  Trasporto: "Transport",
+  Intrattenimento: "Entertainment",
+  Servizi: "Services",
+  Salute: "Health",
+  Istruzione: "Education",
+  Viaggi: "Travel",
+  Altri: "Others",
+  // Japanese / Chinese / Korean / Russian
+  食事: "Food",
+  交通: "Transport",
+  買い物: "Shopping",
+  娯楽: "Entertainment",
+  サービス: "Services",
+  健康: "Health",
+  教育: "Education",
+  家庭: "Home",
+  旅行: "Travel",
+  その他: "Others",
+  餐饮: "Food",
+  购物: "Shopping",
+  娱乐: "Entertainment",
+  服务: "Services",
+  家居: "Home",
+  其他: "Others",
+  식사: "Food",
+  교통: "Transport",
+  쇼핑: "Shopping",
+  엔터테인먼트: "Entertainment",
+  서비스: "Services",
+  건강: "Health",
+  교육: "Education",
+  가정: "Home",
+  여행: "Travel",
+  기타: "Others",
+  Еда: "Food",
+  Транспорт: "Transport",
+  Покупки: "Shopping",
+  Развлечения: "Entertainment",
+  Услуги: "Services",
+  Здоровье: "Health",
+  Образование: "Education",
+  Дом: "Home",
+  Путешествия: "Travel",
+  Прочее: "Others",
+};
+
+function toCanonicalCategory(value: string | undefined): string {
+  if (!value) return "Others";
+  if ((CATEGORY_KEYS as readonly string[]).includes(value)) return value;
+  return REVERSE_LOOKUP[value] || "Others";
+}
 
 export default function EditGasto() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, catLabel } = useI18n();
+  const { t, lang, catLabel } = useI18n();
   const params = useLocalSearchParams<{
     created_at: string;
     comercio?: string;
@@ -43,9 +126,14 @@ export default function EditGasto() {
     fecha?: string;
   }>();
 
+  const initialCanonical = useMemo(
+    () => toCanonicalCategory(params.categoria),
+    [params.categoria]
+  );
+
   const [comercio, setComercio] = useState(params.comercio || "");
   const [monto, setMonto] = useState(params.monto || "");
-  const [categoria, setCategoria] = useState(params.categoria || "Otros");
+  const [categoria, setCategoria] = useState<string>(initialCanonical);
   const [fecha, setFecha] = useState(params.fecha || "");
   const [saving, setSaving] = useState(false);
 
@@ -65,6 +153,9 @@ export default function EditGasto() {
     }
     setSaving(true);
     try {
+      // Save the localized (display) value so the dashboard shows the user's
+      // current language without re-running the AI translation.
+      const localizedCategory = catLabel(categoria);
       const r = await fetch(`${BACKEND}/api/gastos/update`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,7 +163,7 @@ export default function EditGasto() {
           created_at: params.created_at,
           monto: m,
           comercio: comercio.trim(),
-          categoria,
+          categoria: localizedCategory,
           fecha: fecha || undefined,
         }),
       });
@@ -131,7 +222,7 @@ export default function EditGasto() {
 
         <Text style={[styles.label, { marginTop: 22 }]}>{t.categoryLabel}</Text>
         <View style={styles.chipWrap}>
-          {CATEGORIES.map((c) => {
+          {CATEGORY_KEYS.map((c) => {
             const active = c === categoria;
             return (
               <TouchableOpacity

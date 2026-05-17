@@ -101,3 +101,72 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Multi-language support (10 languages) with AI translation of comercio/categoria, plus locale-aware currency and date formatting."
+
+backend:
+  - task: "POST /api/process-receipt accepts `lang` and translates comercio/categoria"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added `lang` field to ProcessReceiptRequest. build_system_prompt(lang) generates per-language instructions and an enumerated category list per language. Tested live with image (47400 service receipt) returning Spanish categoria 'Servicios'."
+
+frontend:
+  - task: "Locale-aware money & date formatting"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/utils/format.ts, /app/frontend/app/index.tsx, /app/frontend/app/processing.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "formatMoney/formatDate use Intl.NumberFormat with BCP-47 locale per language. Verified visually: ES $47.400,00 04/03/26, DE $47.400,00 04.03.26, JA $47,400.00 26/03/04, EN $47,400.00."
+  - task: "Global language picker with 10 languages and full UI translation"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/i18n/index.tsx, /app/frontend/src/components/LanguagePicker.tsx, /app/frontend/app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added bottom-sheet language picker (flag+native name) replacing the ES/EN toggle. All 10 languages fully translate dashboard, settings, edit, processing screens."
+  - task: "Send active language to backend for AI translation"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/processing.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "processing.tsx now sends body { image_base64, lang } so the GPT-4o-mini Vision prompt translates comercio/categoria to the user's locale."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.1"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Locale-aware money & date formatting"
+    - "Global language picker with 10 languages and full UI translation"
+    - "Send active language to backend for AI translation"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Implemented locale-aware currency/date formatting via Intl. Verified visually in ES, EN, DE, JA. Backend already supports lang. Frontend processing.tsx now forwards the active language."

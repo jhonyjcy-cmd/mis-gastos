@@ -44,6 +44,7 @@ class Gasto(BaseModel):
 
 class ProcessReceiptRequest(BaseModel):
     image_base64: str
+    lang: Optional[str] = "es"
 
 
 class BudgetUpdate(BaseModel):
@@ -105,6 +106,49 @@ async def supabase_update_gasto(created_at: str, patch: dict) -> dict:
     return data[0] if isinstance(data, list) and data else {}
 
 
+CATEGORIES_BY_LANG = {
+    "en": ["Food", "Transport", "Shopping", "Entertainment", "Services", "Health", "Education", "Home", "Travel", "Others"],
+    "es": ["Comida", "Transporte", "Compras", "Entretenimiento", "Servicios", "Salud", "Educación", "Hogar", "Viajes", "Otros"],
+    "fr": ["Alimentation", "Transport", "Achats", "Loisirs", "Services", "Santé", "Éducation", "Maison", "Voyages", "Autres"],
+    "de": ["Essen", "Transport", "Einkaufen", "Unterhaltung", "Dienstleistungen", "Gesundheit", "Bildung", "Zuhause", "Reisen", "Sonstiges"],
+    "pt": ["Comida", "Transporte", "Compras", "Entretenimento", "Serviços", "Saúde", "Educação", "Casa", "Viagens", "Outros"],
+    "it": ["Cibo", "Trasporto", "Shopping", "Intrattenimento", "Servizi", "Salute", "Istruzione", "Casa", "Viaggi", "Altri"],
+    "ja": ["食事", "交通", "買い物", "娯楽", "サービス", "健康", "教育", "家庭", "旅行", "その他"],
+    "zh": ["餐饮", "交通", "购物", "娱乐", "服务", "健康", "教育", "家居", "旅行", "其他"],
+    "ko": ["식사", "교통", "쇼핑", "엔터테인먼트", "서비스", "건강", "교육", "가정", "여행", "기타"],
+    "ru": ["Еда", "Транспорт", "Покупки", "Развлечения", "Услуги", "Здоровье", "Образование", "Дом", "Путешествия", "Прочее"],
+}
+
+LANG_FULL_NAME = {
+    "en": "English", "es": "Spanish", "fr": "French", "de": "German",
+    "pt": "Portuguese", "it": "Italian", "ja": "Japanese", "zh": "Chinese (Simplified)",
+    "ko": "Korean", "ru": "Russian",
+}
+
+
+def build_system_prompt(lang: str) -> str:
+    lang = (lang or "es").lower()
+    if lang not in CATEGORIES_BY_LANG:
+        lang = "en"
+    cats = CATEGORIES_BY_LANG[lang]
+    lang_name = LANG_FULL_NAME.get(lang, "Spanish")
+    cats_list = ", ".join(f'"{c}"' for c in cats)
+    return (
+        f"You extract structured data from expense screenshots and receipts. "
+        f"Reply EXCLUSIVELY with a valid JSON object, no extra text, no markdown.\n\n"
+        f"Required fields:\n"
+        f"- monto: number (float) — the total amount, no currency symbols.\n"
+        f"- comercio: string — the merchant/vendor name. Translate descriptive names "
+        f"(e.g., 'Coffee Shop' → its translation) into {lang_name}, but KEEP brand names "
+        f"and proper nouns AS IS (e.g., 'Starbucks', 'Amazon', 'Uber').\n"
+        f"- categoria: string — MUST be one of: {cats_list}.\n"
+        f"- fecha: string — date in YYYY-MM-DD. If not visible, use today's date.\n\n"
+        f"All textual values must be written in {lang_name}.\n"
+        f"Example: {{\"monto\": 25.50, \"comercio\": \"Starbucks\", "
+        f"\"categoria\": \"{cats[0]}\", \"fecha\": \"2026-03-12\"}}"
+    )
+
+
 # ---------- OpenAI Vision (gpt-4o-mini) extraction ----------
 VISION_SYSTEM_PROMPT = (
     "Eres un asistente que extrae información estructurada de recibos, facturas y capturas de pantalla de "
@@ -133,24 +177,28 @@ def _parse_json_from_llm(text: str) -> dict:
     return json.loads(text)
 
 
-async def extract_receipt_data(image_base64: str) -> dict:
+async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY no configurado")
+
+    system_prompt = build_system_prompt(lang)
+    cats = CATEGORIES_BY_LANG.get(lang.lower() if lang else "es", CATEGORIES_BY_LANG["es"])
+    fallback_other = cats[-1]
 
     session_id = f"receipt-{datetime.now(timezone.utc).timestamp()}"
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
         session_id=session_id,
-        system_message=VISION_SYSTEM_PROMPT,
+        system_message=system_prompt,
     ).with_model("openai", "gpt-4o-mini")
 
     image = ImageContent(image_base64=image_base64)
     msg = UserMessage(
-        text="Analiza esta captura de pantalla y extrae los datos del gasto en formato JSON con los campos: monto, comercio, categoria, fecha.",
+        text="Analyze this screenshot and extract the expense data as JSON with fields: monto, comercio, categoria, fecha.",
         file_contents=[image],
     )
     raw = await chat.send_message(msg)
-    logger.info(f"LLM raw response: {raw}")
+    logger.info(f"LLM raw response (lang={lang}): {raw}")
 
     try:
         data = _parse_json_from_llm(str(raw))
@@ -158,14 +206,13 @@ async def extract_receipt_data(image_base64: str) -> dict:
         logger.error(f"Failed to parse LLM JSON: {e} | raw={raw}")
         raise HTTPException(status_code=422, detail="No se pudo interpretar la respuesta de la IA")
 
-    # Normalize
     try:
         monto = float(str(data.get("monto", 0)).replace(",", "."))
     except Exception:
         monto = 0.0
 
-    comercio = str(data.get("comercio", "Desconocido")).strip() or "Desconocido"
-    categoria = str(data.get("categoria", "Otros")).strip() or "Otros"
+    comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
+    categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
     fecha = str(data.get("fecha", "")).strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -188,12 +235,11 @@ async def root():
 async def process_receipt(req: ProcessReceiptRequest):
     if not req.image_base64:
         raise HTTPException(status_code=400, detail="image_base64 requerido")
-    # Strip data URL prefix if present
     b64 = req.image_base64
     if b64.startswith("data:"):
         b64 = b64.split(",", 1)[-1]
 
-    extracted = await extract_receipt_data(b64)
+    extracted = await extract_receipt_data(b64, lang=req.lang or "es")
     saved = await supabase_insert_gasto(extracted)
     return {"extracted": extracted, "saved": saved}
 

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
+import { formatMoney, formatDate } from "@/src/utils/format";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -18,7 +19,7 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Processing() {
   const router = useRouter();
   const params = useLocalSearchParams<{ image?: string }>();
-  const { t, catLabel } = useI18n();
+  const { t, lang, catLabel } = useI18n();
   const [stage, setStage] = useState<"loading" | "success" | "error">(
     "loading"
   );
@@ -83,7 +84,7 @@ export default function Processing() {
         const r = await fetch(`${BACKEND}/api/process-receipt`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image_base64: params.image }),
+          body: JSON.stringify({ image_base64: params.image, lang }),
         });
         const body = await r.json();
         if (cancelled) return;
@@ -145,12 +146,14 @@ export default function Processing() {
           </View>
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{t.date}</Text>
-            <Text style={styles.resultValue}>{result.fecha}</Text>
+            <Text style={styles.resultValue}>
+              {formatDate(result.fecha, lang)}
+            </Text>
           </View>
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{t.amount}</Text>
             <Text style={[styles.resultValue, { color: "#39FF14" }]}>
-              ${result.monto.toFixed(2)}
+              {formatMoney(result.monto, lang)}
             </Text>
           </View>
         </View>

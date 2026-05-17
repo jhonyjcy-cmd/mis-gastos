@@ -14,7 +14,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useI18n } from "@/src/i18n";
+import { useI18n, LANG_LABEL } from "@/src/i18n";
+import { formatMoney, formatDate } from "@/src/utils/format";
+import LanguagePicker from "@/src/components/LanguagePicker";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -34,7 +36,20 @@ type Summary = {
   month: string;
 };
 
+// Icons keyed by the canonical English category key. We also accept the
+// pre-existing Spanish DB rows so older data renders the right icon.
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Food: "fast-food-outline",
+  Transport: "car-outline",
+  Shopping: "bag-handle-outline",
+  Entertainment: "game-controller-outline",
+  Services: "construct-outline",
+  Health: "medkit-outline",
+  Education: "school-outline",
+  Home: "home-outline",
+  Travel: "airplane-outline",
+  Others: "ellipsis-horizontal-circle-outline",
+  // legacy spanish keys
   Comida: "fast-food-outline",
   Transporte: "car-outline",
   Compras: "bag-handle-outline",
@@ -47,17 +62,6 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Otros: "ellipsis-horizontal-circle-outline",
 };
 
-function formatMoney(n: number) {
-  return `$${n.toFixed(2)}`;
-}
-
-function formatDate(iso: string) {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  if (!y || !m || !d) return iso;
-  return `${d}/${m}/${y.slice(2)}`;
-}
-
 function progressColors(pct: number): [string, string] {
   if (pct < 60) return ["#39FF14", "#22C55E"];
   if (pct < 85) return ["#EAB308", "#F59E0B"];
@@ -67,11 +71,12 @@ function progressColors(pct: number): [string, string] {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, toggle, catLabel } = useI18n();
+  const { t, lang, catLabel } = useI18n();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -116,23 +121,19 @@ export default function Dashboard() {
       fetchAll();
     } catch {
       setGastos(prev);
-      Alert.alert("Error", "No se pudo eliminar el gasto. Intenta de nuevo.");
+      Alert.alert(t.errorTitle, t.deleteError);
     }
   };
 
   const confirmDelete = (item: Gasto) => {
-    Alert.alert(
-      t.deleteGasto,
-      t.confirmDelete(item.comercio, item.monto),
-      [
-        { text: t.cancel, style: "cancel" },
-        {
-          text: t.delete,
-          style: "destructive",
-          onPress: () => onDelete(item),
-        },
-      ]
-    );
+    Alert.alert(t.deleteGasto, t.confirmDelete(item.comercio, item.monto), [
+      { text: t.cancel, style: "cancel" },
+      {
+        text: t.delete,
+        style: "destructive",
+        onPress: () => onDelete(item),
+      },
+    ]);
   };
 
   const onEdit = (item: Gasto) => {
@@ -152,20 +153,16 @@ export default function Dashboard() {
   const onPickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert(
-        t.permRequired,
-        t.permGalleryMsg,
-        [
-          { text: t.cancel, style: "cancel" },
-          {
-            text: t.retry,
-            onPress: async () => {
-              const r = await ImagePicker.requestMediaLibraryPermissionsAsync();
-              if (r.granted) onPickImage();
-            },
+      Alert.alert(t.permRequired, t.permGalleryMsg, [
+        { text: t.cancel, style: "cancel" },
+        {
+          text: t.retry,
+          onPress: async () => {
+            const r = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (r.granted) onPickImage();
           },
-        ]
-      );
+        },
+      ]);
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -188,25 +185,26 @@ export default function Dashboard() {
 
   const pct = Math.min(summary?.percentage ?? 0, 100);
   const [c1, c2] = progressColors(pct);
+  const langFlag = LANG_LABEL[lang]?.flag ?? "🌐";
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1, marginRight: 12 }}>
           <Text style={styles.greeting}>{t.greeting} 👋</Text>
-          <Text style={styles.title}>{t.appTitle}</Text>
+          <Text style={styles.title} numberOfLines={1}>
+            {t.appTitle}
+          </Text>
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
             testID="lang-toggle-btn"
-            onPress={toggle}
+            onPress={() => setLangOpen(true)}
             style={styles.langBtn}
             activeOpacity={0.7}
           >
-            <Ionicons name="globe-outline" size={18} color="#A78BFA" />
-            <Text style={styles.langText}>
-              {lang === "es" ? "ES" : "EN"}
-            </Text>
+            <Text style={styles.langFlag}>{langFlag}</Text>
+            <Text style={styles.langText}>{lang.toUpperCase()}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             testID="open-settings-btn"
@@ -222,11 +220,16 @@ export default function Dashboard() {
       <View testID="budget-card" style={styles.budgetCard}>
         <Text style={styles.budgetLabel}>{t.budgetLabel}</Text>
         <View style={styles.budgetRow}>
-          <Text style={styles.budgetSpent} testID="budget-spent">
-            {formatMoney(summary?.spent ?? 0)}
+          <Text
+            style={styles.budgetSpent}
+            testID="budget-spent"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {formatMoney(summary?.spent ?? 0, lang)}
           </Text>
-          <Text style={styles.budgetLimit}>
-            / {formatMoney(summary?.monthly_budget ?? 0)}
+          <Text style={styles.budgetLimit} numberOfLines={1}>
+            / {formatMoney(summary?.monthly_budget ?? 0, lang)}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -242,7 +245,8 @@ export default function Dashboard() {
           <Text style={styles.remainingText}>
             {summary
               ? `${t.remaining}: ${formatMoney(
-                  Math.max(summary.monthly_budget - summary.spent, 0)
+                  Math.max(summary.monthly_budget - summary.spent, 0),
+                  lang
                 )}`
               : ""}
           </Text>
@@ -259,7 +263,9 @@ export default function Dashboard() {
         <FlatList
           testID="gastos-list"
           data={gastos}
-          keyExtractor={(item, idx) => String(item.created_at ?? item.id ?? idx)}
+          keyExtractor={(item, idx) =>
+            String(item.created_at ?? item.id ?? idx)
+          }
           contentContainerStyle={{ paddingBottom: 140 }}
           refreshControl={
             <RefreshControl
@@ -274,9 +280,7 @@ export default function Dashboard() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Ionicons name="receipt-outline" size={48} color="#3F3F46" />
-              <Text style={styles.emptyText}>
-                {t.emptyList}
-              </Text>
+              <Text style={styles.emptyText}>{t.emptyList}</Text>
             </View>
           }
           renderItem={({ item }) => (
@@ -290,7 +294,9 @@ export default function Dashboard() {
             >
               <View style={styles.gastoIcon}>
                 <Ionicons
-                  name={CATEGORY_ICONS[item.categoria] || "pricetag-outline"}
+                  name={
+                    CATEGORY_ICONS[item.categoria] || "pricetag-outline"
+                  }
                   size={22}
                   color="#8B5CF6"
                 />
@@ -300,10 +306,12 @@ export default function Dashboard() {
                   {item.comercio}
                 </Text>
                 <Text style={styles.gastoMeta}>
-                  {catLabel(item.categoria)} · {formatDate(item.fecha)}
+                  {catLabel(item.categoria)} · {formatDate(item.fecha, lang)}
                 </Text>
               </View>
-              <Text style={styles.gastoAmount}>{formatMoney(item.monto)}</Text>
+              <Text style={styles.gastoAmount} numberOfLines={1}>
+                {formatMoney(item.monto, lang)}
+              </Text>
               <TouchableOpacity
                 testID={`delete-${item.created_at}`}
                 onPress={() => confirmDelete(item)}
@@ -330,6 +338,8 @@ export default function Dashboard() {
           <Ionicons name="add" size={32} color="#fff" />
         </LinearGradient>
       </TouchableOpacity>
+
+      <LanguagePicker visible={langOpen} onClose={() => setLangOpen(false)} />
     </View>
   );
 }
@@ -359,13 +369,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     height: 44,
     borderRadius: 22,
     backgroundColor: "rgba(139,92,246,0.12)",
     borderWidth: 1,
     borderColor: "rgba(139,92,246,0.45)",
   },
+  langFlag: { fontSize: 18 },
   langText: {
     color: "#A78BFA",
     fontSize: 12,
@@ -396,12 +407,14 @@ const styles = StyleSheet.create({
     fontSize: 36,
     fontWeight: "700",
     letterSpacing: -1,
+    flexShrink: 1,
   },
   budgetLimit: {
     color: "#52525B",
     fontSize: 16,
     marginLeft: 8,
     marginBottom: 6,
+    flexShrink: 1,
   },
   progressTrack: {
     height: 8,
