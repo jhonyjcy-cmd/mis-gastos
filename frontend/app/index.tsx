@@ -17,6 +17,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
 import { formatMoney, formatDate } from "@/src/utils/format";
 import LanguagePicker from "@/src/components/LanguagePicker";
+import FlagIcon from "@/src/components/FlagIcon";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -211,7 +212,7 @@ export default function Dashboard() {
             style={styles.langBtn}
             activeOpacity={0.7}
           >
-            <Text style={styles.langFlag}>{langFlag}</Text>
+            <FlagIcon code={lang} size={22} />
             <Text style={styles.langText}>{lang.toUpperCase()}</Text>
           </TouchableOpacity>
           <TouchableOpacity

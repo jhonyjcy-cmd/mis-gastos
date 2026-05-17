@@ -15,6 +15,7 @@ import {
   useI18n,
   type Lang,
 } from "@/src/i18n";
+import FlagIcon from "@/src/components/FlagIcon";
 
 type Props = {
   visible: boolean;
@@ -67,7 +68,7 @@ export default function LanguagePicker({ visible, onClose }: Props) {
                   activeOpacity={0.7}
                   style={[styles.row, active && styles.rowActive]}
                 >
-                  <Text style={styles.flag}>{info.flag}</Text>
+                  <FlagIcon code={item} size={32} />
                   <Text style={[styles.name, active && styles.nameActive]}>
                     {info.native}
                   </Text>
