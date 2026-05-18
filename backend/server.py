@@ -152,6 +152,15 @@ def build_system_prompt(lang: str) -> str:
         f"You extract structured data from expense receipts and screenshots.\n"
         f"Reply EXCLUSIVELY with a single valid JSON object — no markdown, no\n"
         f"prose, no comments, no code fences.\n\n"
+        f"CRITICAL — DATE RULE (applies to the fecha_emision_original field):\n"
+        f"Under no circumstances return the expiration, due, suspension,\n"
+        f"disconnect or cut-off date. You must strictly locate the invoice\n"
+        f"issuance / generation date (the day the document was created or\n"
+        f"the transaction took place). Check the header of the document and\n"
+        f"the area near the total amount. If multiple dates are visible,\n"
+        f"the issue date is the only valid answer; every other date MUST be\n"
+        f"discarded. If you genuinely cannot find an issue date anywhere on\n"
+        f"the receipt, return today: \"{today}\".\n\n"
         f"REQUIRED FIELDS\n"
         f"---------------\n"
         f"- monto: number (float). Total amount on the receipt, no currency\n"
@@ -178,7 +187,9 @@ def build_system_prompt(lang: str) -> str:
         f"  but ALWAYS keep brand names and proper nouns AS-IS (Starbucks,\n"
         f"  Amazon, Uber, McDonald's, etc.).\n"
         f"- categoria: string. MUST be one of exactly: {cats_list}.\n"
-        f"- fecha: string in STRICT YYYY-MM-DD format. Follow the rules below.\n\n"
+        f"- fecha_emision_original: string in STRICT YYYY-MM-DD format. This\n"
+        f"  is the ISSUANCE / GENERATION date defined by the CRITICAL rule\n"
+        f"  at the top of this message. Follow the rules below.\n\n"
         f"DATE EXTRACTION — READ CAREFULLY (this is the most critical field)\n"
         f"-------------------------------------------------------------------\n"
         f"1. PRIORITY — choose the ORIGINAL ISSUE / GENERATION date of the\n"
@@ -273,7 +284,7 @@ def build_system_prompt(lang: str) -> str:
         f"{lang_name}.\n\n"
         f"OUTPUT EXAMPLE (illustrative shape only — do NOT copy these values):\n"
         f"{{\"monto\": 25.50, \"comercio\": \"Starbucks\", "
-        f"\"categoria\": \"{cats[0]}\", \"fecha\": \"{today}\"}}"
+        f"\"categoria\": \"{cats[0]}\", \"fecha_emision_original\": \"{today}\"}}"
     )
 
 
@@ -430,13 +441,13 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     msg = UserMessage(
         text=(
             "Analyze this receipt/screenshot and return ONLY a JSON object with "
-            "fields: monto, comercio, categoria, fecha. "
-            "CRITICAL: find the REAL date written on the image (look for labels "
-            "like 'Fecha', 'Fecha de emisión', 'F. Factura', 'Date', 'Issue Date', "
-            "and numeric patterns DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD). Convert any "
-            "textual or numeric date to strict YYYY-MM-DD. Use today's date "
-            f"({today_iso}) ONLY if the receipt is unreadable or has zero date "
-            "evidence."
+            "fields: monto, comercio, categoria, fecha_emision_original. "
+            "CRITICAL: Under no circumstances return the expiration, due, or "
+            "suspension date. You must strictly locate the invoice issuance / "
+            "generation date. Check the header or near the total amount. If "
+            f"not found, return {today_iso}. "
+            "Output every value translated to the user's language for "
+            "comercio/categoria; the date MUST be in strict YYYY-MM-DD format."
         ),
         file_contents=[image],
     )
@@ -453,7 +464,14 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
 
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
     categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
-    fecha = str(data.get("fecha", "")).strip()
+    # The model is now instructed to return the issuance date under the key
+    # `fecha_emision_original`. We still accept legacy "fecha" responses for
+    # backwards compatibility with older prompt versions.
+    fecha = str(
+        data.get("fecha_emision_original")
+        or data.get("fecha")
+        or ""
+    ).strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 

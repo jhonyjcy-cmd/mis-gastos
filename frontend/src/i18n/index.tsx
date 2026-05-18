@@ -217,7 +217,7 @@ type Pack = {
   saveError: string;
   deleteError: string;
   deleteGasto: string;
-  confirmDelete: (m: string, n: number) => string;
+  confirmDelete: (m: string, n: number, lang?: string) => string;
   permRequired: string;
   permGalleryMsg: string;
   permCameraMsg: string;
@@ -279,56 +279,11 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Could not save.",
     deleteError: "Could not delete the expense. Try again.",
     deleteGasto: "Delete expense",
-    confirmDelete: (m, n) =>
-      `Are you sure you want to delete the expense from ${m} ($${n.toFixed(2)})?`,
+    confirmDelete: (m, n, _lang) =>
+      `Are you sure you want to delete the expense from ${m} (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)})?`,
     permRequired: "Permission required",
     permGalleryMsg: "We need access to your gallery to read the screenshot.",
-    permCameraMsg: "Требуется разрешение камеры.",
-    addReceipt: "Добавить чек",
-    chooseSource: "Как вы хотите добавить?",
-    takePhoto: "Сделать фото",
-    fromGallery: "Из галереи",
-    permCameraMsg: "카메라 권한이 필요합니다.",
-    addReceipt: "영수증 추가",
-    chooseSource: "어떻게 추가하시겠습니까?",
-    takePhoto: "사진 찍기",
-    fromGallery: "갤러리에서",
-    permCameraMsg: "需要相机权限。",
-    addReceipt: "添加收据",
-    chooseSource: "想如何添加?",
-    takePhoto: "拍照",
-    fromGallery: "从相册选择",
-    permCameraMsg: "カメラの権限が必要です。",
-    addReceipt: "領収書を追加",
-    chooseSource: "どのように追加しますか?",
-    takePhoto: "写真を撮る",
-    fromGallery: "ギャラリーから",
-    permCameraMsg: "Permesso fotocamera richiesto.",
-    addReceipt: "Aggiungi ricevuta",
-    chooseSource: "Come vuoi aggiungerla?",
-    takePhoto: "Scatta foto",
-    fromGallery: "Dalla galleria",
-    permCameraMsg: "Permissão de câmara necessária.",
-    addReceipt: "Adicionar recibo",
-    chooseSource: "Como queres adicionar?",
-    takePhoto: "Tirar foto",
-    fromGallery: "Da galeria",
-    permCameraMsg: "Kameraberechtigung erforderlich.",
-    addReceipt: "Beleg hinzufügen",
-    chooseSource: "Wie möchtest du ihn hinzufügen?",
-    takePhoto: "Foto aufnehmen",
-    fromGallery: "Aus der Galerie",
-    permCameraMsg: "L'autorisation de la caméra est requise.",
-    addReceipt: "Ajouter un reçu",
-    chooseSource: "Comment voulez-vous l'ajouter ?",
-    takePhoto: "Prendre une photo",
-    fromGallery: "Depuis la galerie",
-    permCameraMsg: "Necesitamos permiso de cámara para tomar fotos.",
-    addReceipt: "Añadir recibo",
-    chooseSource: "¿Cómo quieres añadirlo?",
-    takePhoto: "Tomar foto",
-    fromGallery: "Desde la galería",
-    permCameraMsg: "Camera permission is required to take photos.",
+    permCameraMsg: "We need camera access to take photos.",
     addReceipt: "Add receipt",
     chooseSource: "How do you want to add it?",
     takePhoto: "Take photo",
@@ -385,10 +340,15 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "No se pudo guardar.",
     deleteError: "No se pudo eliminar el gasto. Intenta de nuevo.",
     deleteGasto: "Eliminar gasto",
-    confirmDelete: (m, n) =>
-      `¿Seguro que quieres eliminar el gasto de ${m} ($${n.toFixed(2)})?`,
+    confirmDelete: (m, n, _lang) =>
+      `¿Seguro que quieres eliminar el gasto de ${m} (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)})?`,
     permRequired: "Permiso requerido",
     permGalleryMsg: "Necesitamos acceso a tu galería para leer la captura.",
+    permCameraMsg: "Necesitamos permiso de cámara para tomar fotos.",
+    addReceipt: "Añadir recibo",
+    chooseSource: "¿Cómo quieres añadirlo?",
+    takePhoto: "Tomar foto",
+    fromGallery: "Desde la galería",
     retry: "Reintentar",
     couldNotReadImage: "No se pudo leer la imagen.",
     loadingTitle: "La IA está leyendo tu captura...",
@@ -441,8 +401,8 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Impossible d'enregistrer.",
     deleteError: "Impossible de supprimer. Réessayez.",
     deleteGasto: "Supprimer la dépense",
-    confirmDelete: (m, n) =>
-      `Voulez-vous vraiment supprimer la dépense de ${m} (${n.toFixed(2)} $) ?`,
+    confirmDelete: (m, n, _lang) =>
+      `Voulez-vous vraiment supprimer la dépense de ${m} (${n.toFixed(2)} ${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}) ?`,
     permRequired: "Autorisation requise",
     permGalleryMsg:
       "Nous avons besoin d'accéder à votre galerie pour lire la capture.",
@@ -499,8 +459,8 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Speichern fehlgeschlagen.",
     deleteError: "Konnte nicht gelöscht werden. Bitte erneut versuchen.",
     deleteGasto: "Ausgabe löschen",
-    confirmDelete: (m, n) =>
-      `Möchtest du die Ausgabe von ${m} ($${n.toFixed(2)}) wirklich löschen?`,
+    confirmDelete: (m, n, _lang) =>
+      `Möchtest du die Ausgabe von ${m} (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)}) wirklich löschen?`,
     permRequired: "Berechtigung erforderlich",
     permGalleryMsg:
       "Wir benötigen Zugriff auf deine Galerie, um den Screenshot zu lesen.",
@@ -557,8 +517,8 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Não foi possível guardar.",
     deleteError: "Não foi possível eliminar. Tente novamente.",
     deleteGasto: "Eliminar despesa",
-    confirmDelete: (m, n) =>
-      `Tem certeza que deseja eliminar a despesa de ${m} ($${n.toFixed(2)})?`,
+    confirmDelete: (m, n, _lang) =>
+      `Tem certeza que deseja eliminar a despesa de ${m} (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)})?`,
     permRequired: "Permissão necessária",
     permGalleryMsg:
       "Precisamos de acesso à sua galeria para ler a captura.",
@@ -614,8 +574,8 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Impossibile salvare.",
     deleteError: "Impossibile eliminare. Riprova.",
     deleteGasto: "Elimina spesa",
-    confirmDelete: (m, n) =>
-      `Sei sicuro di voler eliminare la spesa di ${m} ($${n.toFixed(2)})?`,
+    confirmDelete: (m, n, _lang) =>
+      `Sei sicuro di voler eliminare la spesa di ${m} (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)})?`,
     permRequired: "Permesso necessario",
     permGalleryMsg:
       "Ci serve l'accesso alla tua galleria per leggere lo screenshot.",
@@ -671,10 +631,35 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "保存できませんでした。",
     deleteError: "削除できませんでした。もう一度お試しください。",
     deleteGasto: "支出を削除",
-    confirmDelete: (m, n) =>
-      `${m}（$${n.toFixed(2)}）の支出を削除してもよろしいですか？`,
+    confirmDelete: (m, n, _lang) =>
+      `${m}（${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)}）の支出を削除してもよろしいですか？`,
     permRequired: "権限が必要です",
     permGalleryMsg: "スクリーンショットを読み取るためギャラリーへのアクセスが必要です。",
+    permCameraMsg: "L'autorisation de la caméra est requise.",
+    addReceipt: "Ajouter un reçu",
+    chooseSource: "Comment voulez-vous l'ajouter ?",
+    takePhoto: "Prendre une photo",
+    fromGallery: "Depuis la galerie",
+    permCameraMsg: "Kameraberechtigung erforderlich.",
+    addReceipt: "Beleg hinzufügen",
+    chooseSource: "Wie möchtest du ihn hinzufügen?",
+    takePhoto: "Foto aufnehmen",
+    fromGallery: "Aus der Galerie",
+    permCameraMsg: "Permissão de câmara necessária.",
+    addReceipt: "Adicionar recibo",
+    chooseSource: "Como queres adicionar?",
+    takePhoto: "Tirar foto",
+    fromGallery: "Da galeria",
+    permCameraMsg: "Permesso fotocamera richiesto.",
+    addReceipt: "Aggiungi ricevuta",
+    chooseSource: "Come vuoi aggiungerla?",
+    takePhoto: "Scatta foto",
+    fromGallery: "Dalla galleria",
+    permCameraMsg: "カメラの権限が必要です。",
+    addReceipt: "領収書を追加",
+    chooseSource: "どのように追加しますか?",
+    takePhoto: "写真を撮る",
+    fromGallery: "ギャラリーから",
     retry: "再試行",
     couldNotReadImage: "画像を読み込めませんでした。",
     loadingTitle: "AIがスクリーンショットを読み取っています...",
@@ -726,10 +711,15 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "无法保存。",
     deleteError: "无法删除,请重试。",
     deleteGasto: "删除支出",
-    confirmDelete: (m, n) =>
-      `确定要删除来自 ${m} 的支出（$${n.toFixed(2)}）吗？`,
+    confirmDelete: (m, n, _lang) =>
+      `确定要删除来自 ${m} 的支出（${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)}）吗？`,
     permRequired: "需要权限",
     permGalleryMsg: "我们需要访问您的相册以读取截图。",
+    permCameraMsg: "需要相机权限。",
+    addReceipt: "添加收据",
+    chooseSource: "想如何添加?",
+    takePhoto: "拍照",
+    fromGallery: "从相册选择",
     retry: "重试",
     couldNotReadImage: "无法读取图片。",
     loadingTitle: "AI 正在读取您的截图...",
@@ -782,10 +772,15 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "저장할 수 없습니다.",
     deleteError: "삭제할 수 없습니다. 다시 시도하세요.",
     deleteGasto: "지출 삭제",
-    confirmDelete: (m, n) =>
-      `${m} 의 지출 ($${n.toFixed(2)}) 을 삭제하시겠습니까?`,
+    confirmDelete: (m, n, _lang) =>
+      `${m} 의 지출 (${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')}${n.toFixed(2)}) 을 삭제하시겠습니까?`,
     permRequired: "권한 필요",
     permGalleryMsg: "스크린샷을 읽으려면 갤러리 접근이 필요합니다.",
+    permCameraMsg: "카메라 권한이 필요합니다.",
+    addReceipt: "영수증 추가",
+    chooseSource: "어떻게 추가하시겠습니까?",
+    takePhoto: "사진 찍기",
+    fromGallery: "갤러리에서",
     retry: "다시 시도",
     couldNotReadImage: "이미지를 읽을 수 없습니다.",
     loadingTitle: "AI가 스크린샷을 읽고 있습니다...",
@@ -838,11 +833,16 @@ const PACKS: Record<Lang, Pack> = {
     saveError: "Не удалось сохранить.",
     deleteError: "Не удалось удалить. Попробуйте снова.",
     deleteGasto: "Удалить расход",
-    confirmDelete: (m, n) =>
-      `Удалить расход из ${m} (${n.toFixed(2)} $)?`,
+    confirmDelete: (m, n, _lang) =>
+      `Удалить расход из ${m} (${n.toFixed(2)} ${(_lang==='fr'||_lang==='de'||_lang==='pt'||_lang==='it'?'€':_lang==='ja'||_lang==='zh'?'¥':_lang==='ko'?'₩':_lang==='ru'?'₽':'$')})?`,
     permRequired: "Требуется разрешение",
     permGalleryMsg:
       "Нам нужен доступ к галерее, чтобы прочитать скриншот.",
+    permCameraMsg: "Требуется разрешение камеры.",
+    addReceipt: "Добавить чек",
+    chooseSource: "Как вы хотите добавить?",
+    takePhoto: "Сделать фото",
+    fromGallery: "Из галереи",
     retry: "Повторить",
     couldNotReadImage: "Не удалось прочитать изображение.",
     loadingTitle: "ИИ читает ваш скриншот...",

@@ -153,14 +153,18 @@ export default function Dashboard() {
   };
 
   const confirmDelete = (item: Gasto) => {
-    Alert.alert(t.deleteGasto, t.confirmDelete(item.comercio, item.monto), [
-      { text: t.cancel, style: "cancel" },
-      {
-        text: t.delete,
-        style: "destructive",
-        onPress: () => onDelete(item),
-      },
-    ]);
+    Alert.alert(
+      t.deleteGasto,
+      t.confirmDelete(item.comercio, item.monto, lang),
+      [
+        { text: t.cancel, style: "cancel" },
+        {
+          text: t.delete,
+          style: "destructive",
+          onPress: () => onDelete(item),
+        },
+      ]
+    );
   };
 
   const onEdit = (item: Gasto) => {
