@@ -17,34 +17,35 @@ import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
 import { exportExpensesCsv } from "@/src/utils/export";
 import { useBudget } from "@/src/state/budget";
-import { maskMoney, unmaskMoney } from "../src/utils/moneyMask";
+import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { budget: currentBudget, saveBudget } = useBudget();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  // Hydrate the text field from the global context (no extra backend call).
-  // Pre-format with the locale mask so the user sees "75,000.00" / "75.000,00".
+  // Hydrate the text field from the global context as a clean masked integer
+  // (e.g. 47000 → "47.000"). Decimals are intentionally dropped here — the
+  // monthly budget is always stored and displayed as a whole number.
   useEffect(() => {
-    const raw = String(currentBudget ?? 500);
-    setBudget(maskMoney(raw, lang));
+    const intVal = Math.round(Number(currentBudget) || 0);
+    setBudget(maskInteger(String(intVal)));
     setLoading(false);
-  }, [currentBudget, lang]);
+  }, [currentBudget]);
 
   const onChangeBudget = (text: string) => {
-    setBudget(maskMoney(text, lang));
+    setBudget(maskInteger(text));
   };
 
   const save = async () => {
-    const num = parseFloat(budget.replace(",", "."));
+    const num = unmaskInteger(budget);
     if (isNaN(num) || num < 0) {
       Alert.alert(t.invalidValue, t.enterPositive);
       return;
@@ -115,9 +116,9 @@ export default function Settings() {
               testID="budget-input"
               value={budget}
               onChangeText={onChangeBudget}
-              keyboardType="decimal-pad"
+              keyboardType="number-pad"
               style={styles.input}
-              placeholder={maskMoney("500", lang)}
+              placeholder={maskInteger("500")}
               placeholderTextColor="#52525B"
               selectionColor="#8B5CF6"
             />

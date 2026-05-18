@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
 import { formatMoney, formatDate } from "@/src/utils/format";
+import { formatIntegerMoney } from "@/src/utils/integerMask";
 import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
 import MonthSelector from "@/src/components/MonthSelector";
@@ -254,10 +255,10 @@ export default function Dashboard() {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {formatMoney(spent, lang)}
+            {formatIntegerMoney(spent)}
           </Text>
           <Text style={styles.budgetLimit} numberOfLines={1}>
-            / {formatMoney(monthlyBudget, lang)}
+            / {formatIntegerMoney(monthlyBudget)}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -272,9 +273,8 @@ export default function Dashboard() {
           <Text style={[styles.pctText, { color: c1 }]}>{pct.toFixed(0)}%</Text>
           <Text style={styles.remainingText}>
             {summary
-              ? `${t.remaining}: ${formatMoney(
-                  Math.max(monthlyBudget - spent, 0),
-                  lang
+              ? `${t.remaining}: ${formatIntegerMoney(
+                  Math.max(monthlyBudget - spent, 0)
                 )}`
               : ""}
           </Text>
