@@ -220,8 +220,13 @@ type Pack = {
   confirmDelete: (m: string, n: number) => string;
   permRequired: string;
   permGalleryMsg: string;
+  permCameraMsg: string;
   retry: string;
   couldNotReadImage: string;
+  addReceipt: string;
+  chooseSource: string;
+  takePhoto: string;
+  fromGallery: string;
   loadingTitle: string;
   loadingSub: string;
   receiptSaved: string;
@@ -278,6 +283,56 @@ const PACKS: Record<Lang, Pack> = {
       `Are you sure you want to delete the expense from ${m} ($${n.toFixed(2)})?`,
     permRequired: "Permission required",
     permGalleryMsg: "We need access to your gallery to read the screenshot.",
+    permCameraMsg: "Требуется разрешение камеры.",
+    addReceipt: "Добавить чек",
+    chooseSource: "Как вы хотите добавить?",
+    takePhoto: "Сделать фото",
+    fromGallery: "Из галереи",
+    permCameraMsg: "카메라 권한이 필요합니다.",
+    addReceipt: "영수증 추가",
+    chooseSource: "어떻게 추가하시겠습니까?",
+    takePhoto: "사진 찍기",
+    fromGallery: "갤러리에서",
+    permCameraMsg: "需要相机权限。",
+    addReceipt: "添加收据",
+    chooseSource: "想如何添加?",
+    takePhoto: "拍照",
+    fromGallery: "从相册选择",
+    permCameraMsg: "カメラの権限が必要です。",
+    addReceipt: "領収書を追加",
+    chooseSource: "どのように追加しますか?",
+    takePhoto: "写真を撮る",
+    fromGallery: "ギャラリーから",
+    permCameraMsg: "Permesso fotocamera richiesto.",
+    addReceipt: "Aggiungi ricevuta",
+    chooseSource: "Come vuoi aggiungerla?",
+    takePhoto: "Scatta foto",
+    fromGallery: "Dalla galleria",
+    permCameraMsg: "Permissão de câmara necessária.",
+    addReceipt: "Adicionar recibo",
+    chooseSource: "Como queres adicionar?",
+    takePhoto: "Tirar foto",
+    fromGallery: "Da galeria",
+    permCameraMsg: "Kameraberechtigung erforderlich.",
+    addReceipt: "Beleg hinzufügen",
+    chooseSource: "Wie möchtest du ihn hinzufügen?",
+    takePhoto: "Foto aufnehmen",
+    fromGallery: "Aus der Galerie",
+    permCameraMsg: "L'autorisation de la caméra est requise.",
+    addReceipt: "Ajouter un reçu",
+    chooseSource: "Comment voulez-vous l'ajouter ?",
+    takePhoto: "Prendre une photo",
+    fromGallery: "Depuis la galerie",
+    permCameraMsg: "Necesitamos permiso de cámara para tomar fotos.",
+    addReceipt: "Añadir recibo",
+    chooseSource: "¿Cómo quieres añadirlo?",
+    takePhoto: "Tomar foto",
+    fromGallery: "Desde la galería",
+    permCameraMsg: "Camera permission is required to take photos.",
+    addReceipt: "Add receipt",
+    chooseSource: "How do you want to add it?",
+    takePhoto: "Take photo",
+    fromGallery: "From gallery",
     retry: "Retry",
     couldNotReadImage: "Could not read the image.",
     loadingTitle: "AI is reading your screenshot...",

@@ -316,6 +316,40 @@ def _normalize_monto(raw) -> float:
     return n
 
 
+def _ensure_jpeg_base64(image_base64: str) -> str:
+    """Re-encode whatever image the client sent us into a plain JPEG base64
+    string. OpenAI's vision endpoint only accepts ['png', 'jpeg', 'gif',
+    'webp'], so iPhone HEIC/HEIF captures fail without this conversion.
+
+    Returns the base64 STRING (no data:URL prefix). Falls back to the
+    original input if Pillow can't decode it (very rare).
+    """
+    try:
+        import base64 as _b64
+        from io import BytesIO
+        from PIL import Image, ImageOps
+
+        raw = _b64.b64decode(image_base64, validate=False)
+        img = Image.open(BytesIO(raw))
+        img = ImageOps.exif_transpose(img)
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGB")
+        # Bound the resolution so OpenAI doesn't choke on huge phone photos
+        # while keeping enough detail to read tiny receipt text.
+        img.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=88, optimize=True)
+        out = _b64.b64encode(buf.getvalue()).decode("ascii")
+        logger.info(
+            "image normalized: %d B raw → %d B jpeg (%dx%d)",
+            len(raw), len(buf.getvalue()), img.size[0], img.size[1],
+        )
+        return out
+    except Exception as e:
+        logger.warning(f"_ensure_jpeg_base64 fallback (passthrough): {e}")
+        return image_base64
+
+
 async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY no configurado")
@@ -340,6 +374,10 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         session_id=session_id,
         system_message=system_prompt,
     ).with_model("openai", "gpt-4o-mini")
+
+    # Always re-encode to JPEG before sending to OpenAI Vision, so HEIC /
+    # HEIF / TIFF / oversized phone captures don't get rejected.
+    image_base64 = _ensure_jpeg_base64(image_base64)
 
     image = ImageContent(image_base64=image_base64)
     msg = UserMessage(

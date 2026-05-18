@@ -177,28 +177,44 @@ export default function Dashboard() {
     });
   };
 
-  const onPickImage = async () => {
+  const launchGallery = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t.permRequired, t.permGalleryMsg, [
         { text: t.cancel, style: "cancel" },
-        {
-          text: t.retry,
-          onPress: async () => {
-            const r = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (r.granted) onPickImage();
-          },
-        },
       ]);
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
       allowsEditing: false,
       base64: true,
       quality: 0.7,
     });
-    if (res.canceled) return;
+    handlePickerResult(res);
+  };
+
+  const launchCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(t.permRequired, t.permCameraMsg, [
+        { text: t.cancel, style: "cancel" },
+      ]);
+      return;
+    }
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      allowsEditing: false,
+      base64: true,
+      quality: 0.7,
+    });
+    handlePickerResult(res);
+  };
+
+  const handlePickerResult = (
+    res: ImagePicker.ImagePickerResult | undefined
+  ) => {
+    if (!res || res.canceled) return;
     const asset = res.assets?.[0];
     if (!asset?.base64) {
       Alert.alert(t.errorTitle, t.couldNotReadImage);
@@ -208,6 +224,21 @@ export default function Dashboard() {
       pathname: "/processing",
       params: { image: asset.base64 },
     });
+  };
+
+  const onPickImage = () => {
+    // Native action sheet so the user can choose between snapping a new photo
+    // with the camera or picking an existing screenshot from the gallery.
+    Alert.alert(
+      t.addReceipt,
+      t.chooseSource,
+      [
+        { text: t.takePhoto, onPress: launchCamera },
+        { text: t.fromGallery, onPress: launchGallery },
+        { text: t.cancel, style: "cancel" },
+      ],
+      { cancelable: true }
+    );
   };
 
   // Real-time spent total computed locally from the visible list so the UI
