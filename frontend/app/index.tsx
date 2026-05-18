@@ -12,7 +12,7 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
@@ -194,13 +194,22 @@ export default function Dashboard() {
       ]);
       return;
     }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: false,
-      base64: false,
-      quality: 0.5,
-    });
-    handlePickerResult(res);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        // We still ask for base64 here as a safe FALLBACK in case
+        // expo-image-manipulator can't read the chosen URI on a particular
+        // platform. The manipulator path (preferred) gives us a smaller
+        // payload; the asset.base64 path keeps the app working anyway.
+        base64: true,
+        quality: 0.5,
+      });
+      await handlePickerResult(res);
+    } catch (e) {
+      console.log("launchGallery error", e);
+      Alert.alert(t.errorTitle, t.couldNotReadImage);
+    }
   };
 
   const launchCamera = async () => {
@@ -211,13 +220,18 @@ export default function Dashboard() {
       ]);
       return;
     }
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      allowsEditing: false,
-      base64: false,
-      quality: 0.5,
-    });
-    handlePickerResult(res);
+    try {
+      const res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        base64: true,
+        quality: 0.5,
+      });
+      await handlePickerResult(res);
+    } catch (e) {
+      console.log("launchCamera error", e);
+      Alert.alert(t.errorTitle, t.couldNotReadImage);
+    }
   };
 
   // Compress + resize before uploading so the receipt is sent ultra-fast and
@@ -249,11 +263,20 @@ export default function Dashboard() {
   ) => {
     if (!res || res.canceled) return;
     const asset = res.assets?.[0];
-    if (!asset?.uri) {
+    if (!asset?.uri && !asset?.base64) {
       Alert.alert(t.errorTitle, t.couldNotReadImage);
       return;
     }
-    const b64 = await compressAsset(asset.uri);
+    // PREFER manipulator (smaller upload). Fall back to the picker's own
+    // base64 if the manipulator step fails for any reason — guarantees the
+    // (+) flow always reaches /api/process-receipt with a valid payload.
+    let b64: string | null = null;
+    if (asset?.uri) {
+      b64 = await compressAsset(asset.uri);
+    }
+    if (!b64 && asset?.base64) {
+      b64 = asset.base64;
+    }
     if (!b64) {
       Alert.alert(t.errorTitle, t.couldNotReadImage);
       return;
@@ -320,7 +343,7 @@ export default function Dashboard() {
             style={styles.castBtn}
             activeOpacity={0.7}
           >
-            <Ionicons name="tv-outline" size={22} color="#39FF14" />
+            <MaterialIcons name="cast" size={22} color="#39FF14" />
           </TouchableOpacity>
         </View>
       </View>

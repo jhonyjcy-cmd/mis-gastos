@@ -7,7 +7,7 @@ import {
   Pressable,
   Platform,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@/src/i18n";
 
@@ -43,7 +43,7 @@ export default function CastSheet({ visible, onClose }: Props) {
           <View style={styles.handle} />
 
           <View style={styles.iconHero}>
-            <Ionicons name="tv-outline" size={32} color="#39FF14" />
+            <MaterialIcons name="cast" size={32} color="#39FF14" />
           </View>
 
           <Text style={styles.title}>{t.castTitle}</Text>

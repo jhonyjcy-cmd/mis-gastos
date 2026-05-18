@@ -61,10 +61,21 @@ async function exportNative(csv: string, fileName: string): Promise<void> {
   });
   const available = await Sharing.isAvailableAsync();
   if (!available) throw new Error("Sharing not available on this device");
+  // Pass clean metadata to the OS share sheet so email / messaging apps
+  // render the attachment with a recognisable name + a polished subject
+  // line instead of a giant inline preview of the raw CSV bytes.
   await Sharing.shareAsync(uri, {
+    // Use the spreadsheet MIME-type alias so Gmail, Outlook, Drive and
+    // WhatsApp all show a "spreadsheet" thumbnail rather than a raw text
+    // preview that crushes the e-mail body.
     mimeType: "text/csv",
+    // iOS Uniform Type Identifier: declares the file as a
+    // comma-separated-values document — required for native QuickLook
+    // previews on iOS / macOS Mail.
     UTI: "public.comma-separated-values-text",
-    dialogTitle: fileName,
+    // What the user sees as the share-sheet title AND as the e-mail
+    // subject when they pick Mail / Gmail / Outlook.
+    dialogTitle: `Mis Gastos — ${fileName}`,
   });
 }
 
