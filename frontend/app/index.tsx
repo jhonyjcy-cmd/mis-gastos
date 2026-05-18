@@ -21,6 +21,7 @@ import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
 import MonthSelector from "@/src/components/MonthSelector";
 import CategoryDonut from "@/src/components/CategoryDonut";
+import AddReceiptSheet from "@/src/components/AddReceiptSheet";
 import { useBudget } from "@/src/state/budget";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -83,6 +84,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   // YYYY-MM string or "all". Defaults to current month.
   const [monthFilter, setMonthFilter] = useState<string>(() => {
     const d = new Date();
@@ -429,6 +431,13 @@ export default function Dashboard() {
       </TouchableOpacity>
 
       <LanguagePicker visible={langOpen} onClose={() => setLangOpen(false)} />
+
+      <AddReceiptSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        onTakePhoto={launchCamera}
+        onPickFromGallery={launchGallery}
+      />
     </View>
   );
 }
