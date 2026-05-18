@@ -23,8 +23,8 @@ export type Lang =
   | "ru";
 
 export const SUPPORTED_LANGS: Lang[] = [
-  "es",
   "en",
+  "es",
   "fr",
   "de",
   "pt",

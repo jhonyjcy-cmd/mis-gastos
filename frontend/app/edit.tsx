@@ -15,6 +15,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n, CATEGORY_KEYS } from "@/src/i18n";
+import { maskMoney, unmaskMoney } from "../src/utils/moneyMask";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 

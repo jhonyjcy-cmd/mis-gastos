@@ -17,13 +17,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
 import { exportExpensesCsv } from "@/src/utils/export";
 import { useBudget } from "@/src/state/budget";
+import { maskMoney, unmaskMoney } from "../src/utils/moneyMask";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { budget: currentBudget, saveBudget } = useBudget();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
@@ -31,10 +32,16 @@ export default function Settings() {
   const [exporting, setExporting] = useState(false);
 
   // Hydrate the text field from the global context (no extra backend call).
+  // Pre-format with the locale mask so the user sees "75,000.00" / "75.000,00".
   useEffect(() => {
-    setBudget(String(currentBudget ?? 500));
+    const raw = String(currentBudget ?? 500);
+    setBudget(maskMoney(raw, lang));
     setLoading(false);
-  }, [currentBudget]);
+  }, [currentBudget, lang]);
+
+  const onChangeBudget = (text: string) => {
+    setBudget(maskMoney(text, lang));
+  };
 
   const save = async () => {
     const num = parseFloat(budget.replace(",", "."));
@@ -107,10 +114,10 @@ export default function Settings() {
             <TextInput
               testID="budget-input"
               value={budget}
-              onChangeText={setBudget}
+              onChangeText={onChangeBudget}
               keyboardType="decimal-pad"
               style={styles.input}
-              placeholder="500"
+              placeholder={maskMoney("500", lang)}
               placeholderTextColor="#52525B"
               selectionColor="#8B5CF6"
             />
