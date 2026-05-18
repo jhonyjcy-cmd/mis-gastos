@@ -1,4 +1,5 @@
 import type { Lang } from "@/src/i18n";
+import { convertFromBase, symbolForLang } from "@/src/utils/currency";
 
 // BCP-47 locales used for Intl.NumberFormat per app language.
 const LOCALE_MAP: Record<string, string> = {
@@ -14,28 +15,11 @@ const LOCALE_MAP: Record<string, string> = {
   ru: "ru-RU",
 };
 
-// Currency symbol shown next to amounts. Follows the user's UI language and
-// reasonable defaults for each market.
-//  - es / en  → "$"  (USD, COP, MXN, ARS all use the "$" glyph)
-//  - fr / de / pt / it → "€"
-//  - ja / zh  → "¥"
-//  - ko       → "₩"
-//  - ru       → "₽"
-const CURRENCY_SYMBOL_MAP: Record<string, string> = {
-  es: "$",
-  en: "$",
-  fr: "€",
-  de: "€",
-  pt: "€",
-  it: "€",
-  ja: "¥",
-  zh: "¥",
-  ko: "₩",
-  ru: "₽",
-};
-
+/** Currency symbol shown next to amounts — derived from the active currency
+ *  (which is itself derived from the language). The picker on the dashboard
+ *  flips the language, which flips the currency, which flips this symbol. */
 export function getCurrencySymbol(lang: Lang | string): string {
-  return CURRENCY_SYMBOL_MAP[(lang as string) || "en"] || "$";
+  return symbolForLang(lang as string);
 }
 
 export function getLocaleFor(lang: Lang | string): string {
@@ -63,14 +47,18 @@ export function formatNumber(value: number, lang: Lang | string): string {
 
 /**
  * Format an amount as money with the locale-aware currency SYMBOL and
- * locale-aware thousand / decimal separators.
- *   en → "$47,400.00"
- *   es → "$47.400,00"
- *   fr → "€47 400,00"
- *   ja → "¥47,400.00"
+ * locale-aware thousand / decimal separators. The input `value` is always
+ * in BASE currency (COP); we convert it to the active display currency
+ * before formatting.
+ *
+ *   en (USD) → "$11.29"        (was 47,400 COP)
+ *   es (COP) → "$47.400,00"
+ *   fr (EUR) → "€10,53"
+ *   ja (JPY) → "¥1,693"
  */
-export function formatMoney(value: number, lang: Lang | string): string {
-  return `${getCurrencySymbol(lang)}${formatNumber(value, lang)}`;
+export function formatMoney(valueCop: number, lang: Lang | string): string {
+  const converted = convertFromBase(valueCop, lang as string);
+  return `${getCurrencySymbol(lang)}${formatNumber(converted, lang)}`;
 }
 
 /**
