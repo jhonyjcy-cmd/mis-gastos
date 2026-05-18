@@ -123,17 +123,28 @@ export default function Dashboard() {
   }, [fetchAll]);
 
   const onDelete = async (item: Gasto) => {
-    if (!item.created_at) return;
+    // Use the primary-key `id` for the DELETE; fall back to created_at only
+    // for legacy rows that don't carry an id (older API response shape).
+    const idKey = item.id ?? null;
+    if (idKey == null && !item.created_at) return;
     const prev = gastos;
-    // Optimistic UI update
-    setGastos((g) => g.filter((x) => x.created_at !== item.created_at));
+    // Optimistic UI update — the row disappears instantly and the budget
+    // total above recalculates because it derives from `gastos`.
+    setGastos((g) =>
+      g.filter((x) =>
+        idKey != null ? x.id !== idKey : x.created_at !== item.created_at
+      )
+    );
     try {
+      const body: Record<string, unknown> =
+        idKey != null ? { id: idKey } : { created_at: item.created_at };
       const r = await fetch(`${BACKEND}/api/gastos/delete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ created_at: item.created_at }),
+        body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error("delete failed");
+      // Sync the source of truth, but don't block the optimistic UI.
       fetchAll();
     } catch {
       setGastos(prev);

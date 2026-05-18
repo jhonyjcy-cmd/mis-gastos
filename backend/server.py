@@ -95,6 +95,19 @@ async def supabase_delete_gasto(created_at: str) -> int:
     return len(data) if isinstance(data, list) else 0
 
 
+async def supabase_delete_gasto_by_id(row_id) -> int:
+    """Delete a row from `gastos` using its primary key `id`. Preferred over
+    created_at since it's an indexed primary key lookup."""
+    url = f"{SUPABASE_URL}/rest/v1/gastos?id=eq.{row_id}"
+    async with httpx.AsyncClient(timeout=20.0) as hc:
+        r = await hc.delete(url, headers=_supabase_headers())
+    if r.status_code >= 400:
+        logger.error(f"Supabase delete-by-id error: {r.status_code} {r.text}")
+        raise HTTPException(status_code=502, detail=f"Supabase error: {r.text}")
+    data = r.json() if r.text else []
+    return len(data) if isinstance(data, list) else 0
+
+
 async def supabase_update_gasto(created_at: str, patch: dict) -> dict:
     from urllib.parse import quote
     url = f"{SUPABASE_URL}/rest/v1/gastos?created_at=eq.{quote(created_at, safe='')}"
@@ -143,6 +156,23 @@ def build_system_prompt(lang: str) -> str:
         f"---------------\n"
         f"- monto: number (float). Total amount on the receipt, no currency\n"
         f"  symbol. If multiple totals exist, prefer the grand TOTAL.\n"
+        f"  AMOUNT PARSING — VERY IMPORTANT:\n"
+        f"    • Dots in numbers like '45.000', '1.250.000', '12.500' are\n"
+        f"      THOUSAND SEPARATORS, NOT decimals. Strip them and return the\n"
+        f"      whole integer:\n"
+        f"          '45.000'      → 45000\n"
+        f"          '1.250.000'   → 1250000\n"
+        f"          '12.500'      → 12500\n"
+        f"    • A dot is ONLY a decimal point when it is followed by exactly\n"
+        f"      ONE OR TWO digits AND no further dot appears after it. So\n"
+        f"      '$ 12.50' → 12.50  (true cents),  but '$ 12.500' → 12500.\n"
+        f"    • Commas can also be thousand separators ('45,000' → 45000) or\n"
+        f"      decimal separators ('12,50' → 12.50). Use the same heuristic:\n"
+        f"      ',XX' or ',X' at the end = decimal; ',XXX' = thousands.\n"
+        f"    • When in doubt (typical LATAM/European pricing), assume dots\n"
+        f"      and commas BEFORE three digits are thousand separators and\n"
+        f"      drop them. NEVER return values like 45.0 or 1.25 for an\n"
+        f"      amount that was originally written as '45.000' or '1.250'.\n"
         f"- comercio: string. Merchant / vendor name. Translate descriptive\n"
         f"  generic names (e.g. 'Coffee Shop' → its {lang_name} equivalent),\n"
         f"  but ALWAYS keep brand names and proper nouns AS-IS (Starbucks,\n"
@@ -217,6 +247,75 @@ def _parse_json_from_llm(text: str) -> dict:
     return json.loads(text)
 
 
+def _normalize_monto(raw) -> float:
+    """Convert the LLM's "monto" into a sensible number, defensively.
+
+    Common pitfall: in many LATAM/European receipts the integer amount uses
+    "." as a thousand separator, so '44.995' (forty-four thousand nine
+    hundred ninety-five pesos) gets emitted by the model as the float
+    44.995 (forty-four point nine nine five). We detect that pattern and
+    rescue it.
+
+    Rules:
+      • If raw is a string containing digits and ONE OR MORE dots/commas,
+        we strip the thousand separators using the standard locale heuristic
+        (last separator with exactly 1 or 2 trailing digits → decimal; any
+        other separator → thousand).
+      • If raw is a float of the form X.YYY where YYY is exactly 3 digits
+        AND the resulting integer ≥ 1000, we assume it was a thousands-dot
+        artefact and multiply by 1000.
+      • Negatives and non-numerics fall back to 0.0.
+    """
+    # --- String path (the LLM sometimes returns "monto": "45.000") ---
+    if isinstance(raw, str):
+        s = raw.strip().replace(" ", "")
+        if not s:
+            return 0.0
+        # Keep only digits, ".", ","
+        s = re.sub(r"[^\d.,-]", "", s)
+        if not s or s in {".", ",", "-"}:
+            return 0.0
+        # Find the LAST separator. If it has 1 or 2 trailing digits → decimal.
+        last_sep = max(s.rfind("."), s.rfind(","))
+        if last_sep == -1:
+            try:
+                return float(s)
+            except Exception:
+                return 0.0
+        tail = s[last_sep + 1:]
+        if len(tail) in (1, 2) and tail.isdigit():
+            # Decimal separator → drop the other ones as thousands.
+            decimal = "." + tail
+            integer = re.sub(r"[.,]", "", s[:last_sep])
+            try:
+                return float(integer + decimal)
+            except Exception:
+                return 0.0
+        # Otherwise every separator is a thousand separator → strip all.
+        digits = re.sub(r"[.,]", "", s)
+        try:
+            return float(digits)
+        except Exception:
+            return 0.0
+
+    # --- Numeric path (the LLM returned a JSON number) ---
+    try:
+        n = float(raw)
+    except Exception:
+        return 0.0
+    if n < 0:
+        return 0.0
+    # Heuristic: floats with EXACTLY 3 decimal digits (e.g. 44.995, 1.250)
+    # and a small integer part are almost always misparsed thousand
+    # separators on LATAM/European receipts. Promote to ×1000 integer.
+    s = f"{n:.10f}".rstrip("0").rstrip(".")
+    if "." in s:
+        int_part, dec_part = s.split(".")
+        if len(dec_part) == 3 and int_part.isdigit() and 1 <= int(int_part) <= 999:
+            return float(int_part + dec_part)
+    return n
+
+
 async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY no configurado")
@@ -265,10 +364,7 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         logger.error(f"Failed to parse LLM JSON: {e} | raw={raw}")
         raise HTTPException(status_code=422, detail="No se pudo interpretar la respuesta de la IA")
 
-    try:
-        monto = float(str(data.get("monto", 0)).replace(",", "."))
-    except Exception:
-        monto = 0.0
+    monto = _normalize_monto(data.get("monto", 0))
 
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
     categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
@@ -310,7 +406,10 @@ async def list_gastos():
 
 
 class DeleteGastoRequest(BaseModel):
-    created_at: str
+    # Prefer "id" (primary key on the Supabase table). We keep created_at as
+    # a fallback for older clients that haven't been updated yet.
+    id: Optional[int] = None
+    created_at: Optional[str] = None
 
 
 class UpdateGastoRequest(BaseModel):
@@ -323,10 +422,13 @@ class UpdateGastoRequest(BaseModel):
 
 @api_router.post("/gastos/delete")
 async def delete_gasto(payload: DeleteGastoRequest):
-    if not payload.created_at:
-        raise HTTPException(status_code=400, detail="created_at requerido")
-    deleted = await supabase_delete_gasto(payload.created_at)
-    return {"deleted": deleted}
+    if payload.id is not None:
+        deleted = await supabase_delete_gasto_by_id(payload.id)
+        return {"deleted": deleted, "by": "id"}
+    if payload.created_at:
+        deleted = await supabase_delete_gasto(payload.created_at)
+        return {"deleted": deleted, "by": "created_at"}
+    raise HTTPException(status_code=400, detail="id o created_at requerido")
 
 
 @api_router.post("/gastos/update")
