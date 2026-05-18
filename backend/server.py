@@ -133,6 +133,7 @@ def build_system_prompt(lang: str) -> str:
     cats = CATEGORIES_BY_LANG[lang]
     lang_name = LANG_FULL_NAME.get(lang, "Spanish")
     cats_list = ", ".join(f'"{c}"' for c in cats)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return (
         f"You extract structured data from expense screenshots and receipts. "
         f"Reply EXCLUSIVELY with a valid JSON object, no extra text, no markdown.\n\n"
@@ -142,7 +143,19 @@ def build_system_prompt(lang: str) -> str:
         f"(e.g., 'Coffee Shop' → its translation) into {lang_name}, but KEEP brand names "
         f"and proper nouns AS IS (e.g., 'Starbucks', 'Amazon', 'Uber').\n"
         f"- categoria: string — MUST be one of: {cats_list}.\n"
-        f"- fecha: string — date in YYYY-MM-DD. If not visible, use today's date.\n\n"
+        f"- fecha: string — MUST be in strict YYYY-MM-DD format.\n"
+        f"  STEP 1: Carefully scan the ENTIRE receipt/screenshot text for ANY visible date. "
+        f"Look for labels like 'Date', 'Fecha', 'Issued', 'Emitido', 'Invoice date', 'Trans. date', "
+        f"'Posted', 'Día', 'Fecha de factura', timestamps, or date stamps anywhere in the image.\n"
+        f"  STEP 2: Common date formats you MUST recognise and convert to YYYY-MM-DD:\n"
+        f"      • DD/MM/YYYY  → e.g. '18/05/2026' → '2026-05-18'\n"
+        f"      • MM/DD/YYYY  → e.g. '05/18/2026' → '2026-05-18'\n"
+        f"      • DD-MM-YYYY, DD.MM.YYYY, YYYY/MM/DD, YYYY.MM.DD\n"
+        f"      • '18 de mayo de 2026', 'May 18, 2026', '18 May 2026', '18-May-2026'\n"
+        f"      • Two-digit years like '18/05/26' → assume 20YY (e.g. '2026-05-18').\n"
+        f"  STEP 3: If you genuinely cannot find ANY date on the receipt (after scanning the "
+        f"whole image), and ONLY in that case, return today's date: \"{today}\".\n"
+        f"  Never invent a date and never use today as a default when a real date is visible.\n\n"
         f"All textual values must be written in {lang_name}.\n"
         f"Example: {{\"monto\": 25.50, \"comercio\": \"Starbucks\", "
         f"\"categoria\": \"{cats[0]}\", \"fecha\": \"2026-03-12\"}}"
@@ -194,7 +207,13 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
 
     image = ImageContent(image_base64=image_base64)
     msg = UserMessage(
-        text="Analyze this screenshot and extract the expense data as JSON with fields: monto, comercio, categoria, fecha.",
+        text=(
+            "Analyze this receipt/screenshot and extract the expense data as JSON "
+            "with fields: monto, comercio, categoria, fecha. "
+            "VERY IMPORTANT: find the REAL invoice/transaction date written on the "
+            "image and convert it to YYYY-MM-DD. Only fall back to today if no date "
+            "is visible anywhere."
+        ),
         file_contents=[image],
     )
     raw = await chat.send_message(msg)

@@ -255,10 +255,10 @@ export default function Dashboard() {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {formatIntegerMoney(spent)}
+            {formatIntegerMoney(spent, lang)}
           </Text>
           <Text style={styles.budgetLimit} numberOfLines={1}>
-            / {formatIntegerMoney(monthlyBudget)}
+            / {formatIntegerMoney(monthlyBudget, lang)}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -274,7 +274,8 @@ export default function Dashboard() {
           <Text style={styles.remainingText}>
             {summary
               ? `${t.remaining}: ${formatIntegerMoney(
-                  Math.max(monthlyBudget - spent, 0)
+                  Math.max(monthlyBudget - spent, 0),
+                  lang
                 )}`
               : ""}
           </Text>

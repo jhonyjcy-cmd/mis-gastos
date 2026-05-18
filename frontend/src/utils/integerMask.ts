@@ -34,10 +34,34 @@ export function unmaskInteger(masked: string): number {
 }
 
 /**
- * Format a whole number with "." thousands for read-only display, e.g.
- *   formatIntegerMoney(47000) → "$47.000"
+ * Format a whole number with "." thousands for read-only display. Accepts an
+ * optional language code so the currency SYMBOL adapts to the user region.
+ *   formatIntegerMoney(47000, "en") → "$47.000"
+ *   formatIntegerMoney(47000, "fr") → "€47.000"
+ *   formatIntegerMoney(47000, "ja") → "¥47.000"
  */
-export function formatIntegerMoney(value: number): string {
+export function formatIntegerMoney(value: number, lang?: string): string {
   const n = Math.round(Number.isFinite(value) ? value : 0);
-  return `$${maskInteger(String(Math.abs(n))) || "0"}`;
+  const body = maskInteger(String(Math.abs(n))) || "0";
+  // Lazy import to avoid a hard dependency cycle (format.ts ↔ integerMask.ts).
+  // We only need the symbol map; default to "$".
+  const symbol = getCurrencySymbolSafe(lang);
+  return `${symbol}${body}`;
+}
+
+function getCurrencySymbolSafe(lang?: string): string {
+  if (!lang) return "$";
+  const map: Record<string, string> = {
+    es: "$",
+    en: "$",
+    fr: "€",
+    de: "€",
+    pt: "€",
+    it: "€",
+    ja: "¥",
+    zh: "¥",
+    ko: "₩",
+    ru: "₽",
+  };
+  return map[lang] || "$";
 }

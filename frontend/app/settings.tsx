@@ -18,13 +18,14 @@ import { useI18n } from "@/src/i18n";
 import { exportExpensesCsv } from "@/src/utils/export";
 import { useBudget } from "@/src/state/budget";
 import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
+import { getCurrencySymbol } from "@/src/utils/format";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { budget: currentBudget, saveBudget } = useBudget();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
@@ -111,7 +112,7 @@ export default function Settings() {
           <ActivityIndicator color="#8B5CF6" style={{ marginTop: 24 }} />
         ) : (
           <View style={styles.inputWrap}>
-            <Text style={styles.currency}>$</Text>
+            <Text style={styles.currency}>{getCurrencySymbol(lang)}</Text>
             <TextInput
               testID="budget-input"
               value={budget}

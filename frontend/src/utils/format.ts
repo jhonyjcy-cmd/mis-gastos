@@ -14,6 +14,30 @@ const LOCALE_MAP: Record<string, string> = {
   ru: "ru-RU",
 };
 
+// Currency symbol shown next to amounts. Follows the user's UI language and
+// reasonable defaults for each market.
+//  - es / en  → "$"  (USD, COP, MXN, ARS all use the "$" glyph)
+//  - fr / de / pt / it → "€"
+//  - ja / zh  → "¥"
+//  - ko       → "₩"
+//  - ru       → "₽"
+const CURRENCY_SYMBOL_MAP: Record<string, string> = {
+  es: "$",
+  en: "$",
+  fr: "€",
+  de: "€",
+  pt: "€",
+  it: "€",
+  ja: "¥",
+  zh: "¥",
+  ko: "₩",
+  ru: "₽",
+};
+
+export function getCurrencySymbol(lang: Lang | string): string {
+  return CURRENCY_SYMBOL_MAP[(lang as string) || "en"] || "$";
+}
+
 export function getLocaleFor(lang: Lang | string): string {
   return LOCALE_MAP[lang as string] || "en-US";
 }
@@ -38,13 +62,15 @@ export function formatNumber(value: number, lang: Lang | string): string {
 }
 
 /**
- * Format an amount as money. We keep the universal "$" prefix (the underlying
- * data is stored without currency metadata, so a real currency symbol per
- * locale would be misleading). Thousands and decimal separators DO follow the
- * user's locale.
+ * Format an amount as money with the locale-aware currency SYMBOL and
+ * locale-aware thousand / decimal separators.
+ *   en → "$47,400.00"
+ *   es → "$47.400,00"
+ *   fr → "€47 400,00"
+ *   ja → "¥47,400.00"
  */
 export function formatMoney(value: number, lang: Lang | string): string {
-  return `$${formatNumber(value, lang)}`;
+  return `${getCurrencySymbol(lang)}${formatNumber(value, lang)}`;
 }
 
 /**

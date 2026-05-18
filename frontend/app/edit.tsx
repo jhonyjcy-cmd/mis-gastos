@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n, CATEGORY_KEYS } from "@/src/i18n";
 import { maskMoney, unmaskMoney } from "../src/utils/moneyMask";
+import { getCurrencySymbol } from "@/src/utils/format";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -208,7 +209,7 @@ export default function EditGasto() {
 
         <Text style={[styles.label, { marginTop: 22 }]}>{t.amountLabel}</Text>
         <View style={styles.amountWrap}>
-          <Text style={styles.currency}>$</Text>
+          <Text style={styles.currency}>{getCurrencySymbol(lang)}</Text>
           <TextInput
             testID="edit-monto"
             value={monto}
