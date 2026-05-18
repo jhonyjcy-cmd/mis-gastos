@@ -190,7 +190,11 @@ export default function Dashboard() {
   };
 
   const launchGallery = async () => {
+    // eslint-disable-next-line no-console
+    console.log("[launchGallery] tap received");
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    // eslint-disable-next-line no-console
+    console.log("[launchGallery] permission granted=", perm.granted);
     if (!perm.granted) {
       Alert.alert(t.permRequired, t.permGalleryMsg, [
         { text: t.cancel, style: "cancel" },
@@ -208,15 +212,22 @@ export default function Dashboard() {
         base64: true,
         quality: 0.5,
       });
+      // eslint-disable-next-line no-console
+      console.log("[launchGallery] result canceled=", res?.canceled);
       await handlePickerResult(res);
     } catch (e) {
-      console.log("launchGallery error", e);
+      // eslint-disable-next-line no-console
+      console.log("[launchGallery] error", e);
       Alert.alert(t.errorTitle, t.couldNotReadImage);
     }
   };
 
   const launchCamera = async () => {
+    // eslint-disable-next-line no-console
+    console.log("[launchCamera] tap received");
     const perm = await ImagePicker.requestCameraPermissionsAsync();
+    // eslint-disable-next-line no-console
+    console.log("[launchCamera] permission granted=", perm.granted);
     if (!perm.granted) {
       Alert.alert(t.permRequired, t.permCameraMsg, [
         { text: t.cancel, style: "cancel" },
@@ -230,9 +241,12 @@ export default function Dashboard() {
         base64: true,
         quality: 0.5,
       });
+      // eslint-disable-next-line no-console
+      console.log("[launchCamera] result canceled=", res?.canceled);
       await handlePickerResult(res);
     } catch (e) {
-      console.log("launchCamera error", e);
+      // eslint-disable-next-line no-console
+      console.log("[launchCamera] error", e);
       Alert.alert(t.errorTitle, t.couldNotReadImage);
     }
   };

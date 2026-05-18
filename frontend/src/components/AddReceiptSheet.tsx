@@ -32,9 +32,21 @@ export default function AddReceiptSheet({
   const insets = useSafeAreaInsets();
 
   const handle = (fn: () => void) => () => {
-    onClose();
-    // Defer slightly so the modal animates out before the camera/gallery opens.
-    setTimeout(fn, 200);
+    // 1) Fire the native picker FIRST. On Android, dismissing the React
+    //    Modal in the same tick as launching the camera/gallery races the
+    //    activity lifecycle and the picker silently fails — that's the bug
+    //    the user reported as "el modal se abre pero los botones no
+    //    ejecutan ninguna acción".
+    // 2) Then close OUR sheet a tick later so its fade-out animation runs
+    //    behind the picker (the OS picker overlays everything anyway, so
+    //    the user never sees the sheet still visible).
+    try {
+      fn();
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.log("AddReceiptSheet handle error", e);
+    }
+    setTimeout(onClose, 350);
   };
 
   return (
