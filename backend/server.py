@@ -341,7 +341,17 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         ),
         file_contents=[image],
     )
-    raw = await chat.send_message(msg)
+    try:
+        raw = await chat.send_message(msg)
+    except Exception as e:
+        # OpenAI Vision can reject malformed / tiny / unsupported images.
+        # Surface a clean 502 to the client instead of crashing with 500 so
+        # the mobile UI can show its localized "Could not read image" alert.
+        logger.error(f"LLM call failed (lang={lang}): {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="LLM rejected the image. Please retry with a clearer receipt photo.",
+        )
     logger.info(f"LLM raw response (lang={lang}): {raw}")
 
     try:
