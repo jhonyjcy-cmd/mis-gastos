@@ -6,6 +6,7 @@ import os
 import json
 import logging
 import re
+import hashlib
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
@@ -223,8 +224,18 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     system_prompt = build_system_prompt(lang)
     cats = CATEGORIES_BY_LANG.get(lang.lower() if lang else "es", CATEGORIES_BY_LANG["es"])
     fallback_other = cats[-1]
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    session_id = f"receipt-{datetime.now(timezone.utc).timestamp()}"
+    # Fingerprint of the prompt so we can verify in logs which version is in use.
+    prompt_hash = hashlib.sha1(system_prompt.encode("utf-8")).hexdigest()[:10]
+    logger.info(
+        "extract_receipt_data lang=%s today=%s prompt_len=%d prompt_sha=%s",
+        lang, today_iso, len(system_prompt), prompt_hash,
+    )
+
+    # Use a stable session prefix + fresh timestamp so emergentintegrations
+    # never reuses a cached completion from a previous prompt version.
+    session_id = f"receipt-v2-{datetime.now(timezone.utc).timestamp()}"
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
         session_id=session_id,
@@ -234,11 +245,14 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     image = ImageContent(image_base64=image_base64)
     msg = UserMessage(
         text=(
-            "Analyze this receipt/screenshot and extract the expense data as JSON "
-            "with fields: monto, comercio, categoria, fecha. "
-            "VERY IMPORTANT: find the REAL invoice/transaction date written on the "
-            "image and convert it to YYYY-MM-DD. Only fall back to today if no date "
-            "is visible anywhere."
+            "Analyze this receipt/screenshot and return ONLY a JSON object with "
+            "fields: monto, comercio, categoria, fecha. "
+            "CRITICAL: find the REAL date written on the image (look for labels "
+            "like 'Fecha', 'Fecha de emisión', 'F. Factura', 'Date', 'Issue Date', "
+            "and numeric patterns DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD). Convert any "
+            "textual or numeric date to strict YYYY-MM-DD. Use today's date "
+            f"({today_iso}) ONLY if the receipt is unreadable or has zero date "
+            "evidence."
         ),
         file_contents=[image],
     )
