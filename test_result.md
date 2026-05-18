@@ -163,6 +163,39 @@ backend:
         - working: true
           agent: "testing"
           comment: "200 OK with {\"monthly_budget\": 2000000.0}. Verified persistence via subsequent GET /api/budget (same value). Original budget restored after test."
+  - task: "POST /api/process-text — free-text expense extraction"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "PASS. Body {text: 'Almuerzo en Subway por 12.500 pesos', lang: 'es'} → 200 with extracted={monto:12500.0, comercio:'Subway', categoria:'Comida', fecha:'2026-05-18'} and saved row containing id. Spanish category set respected, fecha strict YYYY-MM-DD, monto correctly de-separated (no 12.5 artefact). Test row deleted via POST /api/gastos/delete by id."
+  - task: "POST /api/parse-sms — bank SMS extraction"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "PASS. Body {sms_text: 'BANCOLOMBIA Compra por $45.300 en RAPPI 15/05 19:48', lang: 'es'} → 200 with extracted={monto:45300.0, comercio:'RAPPI', categoria:'Comida', fecha:'2026-05-15'}. Day/month parsed correctly, thousand-dot normalized. Saved row id returned and cleaned up via POST /api/gastos/delete."
+  - task: "GET /api/advice — AI financial advisor"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "PASS. GET /api/advice?lang=es → 200 with all required metrics numeric (spent=1076555.0, budget=2000000.0, pace=1854066.94, day_of_month, days_in_month, days_remaining, transactions=3, top_categories list) and a 218-char Spanish advice string starting with an emoji (e.g. '📉 Con el ritmo actual…'). GET /api/advice?lang=en → 200 with English advice (228 chars, starts with '💸 At your current pace…'); no Spanish leakage. Contract honoured: advice may be empty when no current-month transactions, metrics always present."
 
 frontend:
   - task: "Custom AddReceiptSheet replaces Alert.alert for FAB action sheet"
@@ -250,11 +283,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Custom AddReceiptSheet replaces Alert.alert for FAB action sheet"
-    - "Image compression: quality 0.5 + max width 1200px"
-    - "Edit Expense — thousands-separator mask on amount TextInput"
-    - "POST /api/process-receipt — strict invoice issuance date extraction"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -264,3 +293,5 @@ agent_communication:
     message: "Replaced Alert.alert with custom AddReceiptSheet (dark bg + pure white text). Added expo-image-manipulator compression (quality 0.5, max width 1200px) so receipt uploads are 3-4x faster. Applied integer thousands mask to edit screen amount input. Verified all flows visually."
   - agent: "testing"
     message: "Backend test run (2026-05-18): 4/5 endpoints PASS — GET /api/gastos, GET /api/summary, GET /api/budget, POST /api/budget all 200 OK with correct schemas and persistence. POST /api/process-receipt with the 1x1 px JPEG returns HTTP 500 instead of the contract-required 200 or clean 422/502. Root cause: _ensure_jpeg_base64() successfully re-encodes the tiny image via Pillow, but OpenAI Vision then rejects the 1x1 JPEG (`OpenAIException - You uploaded an unsupported image`). The resulting `emergentintegrations.ChatError` is not caught in extract_receipt_data and propagates as 500. The system prompt itself is correct (includes fecha_emision_original + explicit ignore list of expiration/due/suspension/disconnect/cut-off/payment-deadline/next-billing + strict YYYY-MM-DD). Logs confirm `extract_receipt_data lang=es ... prompt_sha=<10char>` per call as required. FIX FOR MAIN AGENT: in extract_receipt_data, wrap `raw = await chat.send_message(msg)` in try/except (catch ChatError + httpx errors) and raise HTTPException(status_code=502, detail='LLM rejected the image'). Optionally also reject obviously-too-small images (e.g. <50x50 px after decode) with 422 BEFORE calling the LLM."
+  - agent: "testing"
+    message: "Backend test run (2026-05-18, AI text/SMS/advice endpoints): ALL 7 TESTS PASS. New endpoints work end-to-end via the public EXPO_PUBLIC_BACKEND_URL: (1) POST /api/process-text with 'Almuerzo en Subway por 12.500 pesos'/es → monto=12500.0, comercio='Subway', categoria='Comida' (Spanish set), fecha='2026-05-18' YYYY-MM-DD, saved.id returned. (2) POST /api/parse-sms with 'BANCOLOMBIA Compra por $45.300 en RAPPI 15/05 19:48'/es → monto=45300.0, comercio='RAPPI', categoria='Comida', fecha='2026-05-15'. (3) GET /api/advice?lang=es → 200 with full numeric metrics block (spent, budget, pace, day_of_month, days_in_month, days_remaining, transactions=3, top_categories list) and 218-char Spanish advice string starting with emoji. (4) GET /api/advice?lang=en → 200, 228-char English advice, no Spanish leakage, metrics identical shape. (5) Pre-existing /api/gastos, /api/summary, /api/budget all still 200 OK. All 2 inserted test rows were cleaned up via POST /api/gastos/delete by id (deleted=1 each). No regressions, no mocks. Recommend main agent summarise and finish."

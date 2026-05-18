@@ -52,6 +52,21 @@ class BudgetUpdate(BaseModel):
     monthly_budget: float
 
 
+class ProcessTextRequest(BaseModel):
+    """Payload for the voice / text expense flow. The client passes whatever
+    the user typed or dictated (via the keyboard mic) and we delegate the
+    extraction to GPT."""
+    text: str
+    lang: Optional[str] = "es"
+
+
+class ParseSmsRequest(BaseModel):
+    """Bank-notification simulator: the user pastes a short SMS-style line
+    and we extract the financial fields out of it."""
+    sms_text: str
+    lang: Optional[str] = "es"
+
+
 # ---------- Supabase helpers ----------
 def _supabase_headers():
     return {
@@ -496,6 +511,186 @@ async def get_summary():
         "month": datetime.now(timezone.utc).strftime("%Y-%m"),
         "count": len(rows),
     }
+
+
+# ---------- Advanced AI helpers (text + SMS + advisor) ----------
+def build_text_extraction_prompt(lang: str, mode: str = "text") -> str:
+    """System prompt for free-text / SMS expense extraction.
+
+    `mode='text'` is tuned for user-dictated notes ("Almuerzo en Subway por
+    12.500 pesos"), `mode='sms'` for short bank notification lines.
+    """
+    lang = (lang or "es").lower()
+    if lang not in CATEGORIES_BY_LANG:
+        lang = "en"
+    cats = CATEGORIES_BY_LANG[lang]
+    lang_name = LANG_FULL_NAME.get(lang, "Spanish")
+    cats_list = ", ".join(f'"{c}"' for c in cats)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    intro = (
+        "You parse short bank notification lines (SMS / push). Extract the "
+        "transaction even if amount, merchant and currency are abbreviated."
+        if mode == "sms"
+        else "You parse short user-dictated expense notes."
+    )
+    return (
+        f"{intro} Reply with ONE JSON object only, no markdown.\n"
+        f'Shape: {{"monto": <number>, "comercio": <string>, '
+        f'"categoria": <one of {cats_list}>, "fecha": "YYYY-MM-DD"}}.\n'
+        f"Rules:\n"
+        f"- monto: amount as a NUMBER with no currency symbol. Strip "
+        f"thousand separators using locale rules (45.000 -> 45000, "
+        f"1,200.50 -> 1200.50).\n"
+        f"- comercio: merchant / vendor name. Keep brand names verbatim; "
+        f"translate generic descriptions to {lang_name}.\n"
+        f"- categoria: pick EXACTLY one of: {cats_list}.\n"
+        f"- fecha: if the user says today / now / nothing, return "
+        f'"{today}". Resolve relative dates like "yesterday" using today as '
+        f"anchor. Always strict YYYY-MM-DD.\n"
+        f"All textual values must be in {lang_name}."
+    )
+
+
+async def extract_from_text(text: str, lang: str = "es", mode: str = "text") -> dict:
+    """Shared LLM round-trip for both /process-text and /parse-sms."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY no configurado")
+    if not text or not text.strip():
+        raise HTTPException(status_code=400, detail="text vacío")
+
+    system_prompt = build_text_extraction_prompt(lang, mode=mode)
+    session_id = f"{mode}-v1-{datetime.now(timezone.utc).timestamp()}"
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=session_id,
+        system_message=system_prompt,
+    ).with_model("openai", "gpt-4o-mini")
+
+    try:
+        raw = await chat.send_message(UserMessage(text=text.strip()))
+    except Exception as e:
+        logger.error(f"LLM {mode} call failed (lang={lang}): {e}")
+        raise HTTPException(status_code=502, detail="LLM rejected the text.")
+
+    logger.info(f"LLM {mode} raw (lang={lang}): {raw}")
+    try:
+        data = _parse_json_from_llm(str(raw))
+    except Exception as e:
+        logger.error(f"Failed to parse LLM JSON ({mode}): {e} | raw={raw}")
+        raise HTTPException(status_code=422, detail="No se pudo interpretar la respuesta de la IA")
+
+    monto = _normalize_monto(data.get("monto", 0))
+    cats = CATEGORIES_BY_LANG.get(lang.lower() if lang else "es", CATEGORIES_BY_LANG["es"])
+    fallback_other = cats[-1]
+    comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
+    categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
+    fecha = str(data.get("fecha") or "").strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return {
+        "monto": monto,
+        "comercio": comercio,
+        "categoria": categoria,
+        "fecha": fecha,
+    }
+
+
+@api_router.post("/process-text")
+async def process_text(req: ProcessTextRequest):
+    extracted = await extract_from_text(req.text, lang=req.lang or "es", mode="text")
+    saved = await supabase_insert_gasto(extracted)
+    return {"extracted": extracted, "saved": saved}
+
+
+@api_router.post("/parse-sms")
+async def parse_sms(req: ParseSmsRequest):
+    extracted = await extract_from_text(req.sms_text, lang=req.lang or "es", mode="sms")
+    saved = await supabase_insert_gasto(extracted)
+    return {"extracted": extracted, "saved": saved}
+
+
+@api_router.get("/advice")
+async def get_advice(lang: str = "es"):
+    """Predictive AI advisor. Sends a compact spending summary to GPT-4o-mini
+    and returns 1-3 short, warm sentences in the user's language.
+
+    The endpoint always returns a 200 with deterministic metrics even when
+    the LLM call fails (network / rate-limit) so the dashboard stays useful.
+    """
+    import calendar
+    from collections import defaultdict
+
+    rows = await supabase_list_gastos()
+    now = datetime.now(timezone.utc)
+    month_prefix = now.strftime("%Y-%m")
+    month_rows = [r for r in rows if str(r.get("fecha", "")).startswith(month_prefix)]
+
+    spent = 0.0
+    cat_sums: dict = defaultdict(float)
+    for r in month_rows:
+        try:
+            v = float(r.get("monto", 0) or 0)
+            spent += v
+            cat_sums[str(r.get("categoria", "Others"))] += v
+        except Exception:
+            pass
+
+    budget_doc = await db.settings.find_one({"_id": "budget"}, {"_id": 0})
+    budget = float(budget_doc.get("monthly_budget", 500.0)) if budget_doc else 500.0
+
+    day = now.day
+    days_in_month = calendar.monthrange(now.year, now.month)[1]
+    days_remaining = max(days_in_month - day, 0)
+    pace = (spent / day * days_in_month) if day > 0 else spent
+    top_cats = sorted(cat_sums.items(), key=lambda x: -x[1])[:3]
+
+    metrics = {
+        "spent": round(spent, 2),
+        "budget": round(budget, 2),
+        "pace": round(pace, 2),
+        "day_of_month": day,
+        "days_in_month": days_in_month,
+        "days_remaining": days_remaining,
+        "transactions": len(month_rows),
+        "top_categories": [{"name": c, "total": round(v, 2)} for c, v in top_cats],
+    }
+
+    if not EMERGENT_LLM_KEY or not month_rows:
+        return {"advice": "", **metrics}
+
+    lang_name = LANG_FULL_NAME.get((lang or "es").lower(), "Spanish")
+    system_prompt = (
+        f"You are a friendly personal-finance coach. Respond in {lang_name} "
+        f"ONLY, with 1 to 3 short sentences (max 320 characters total). "
+        f"Project linearly from the current pace and tell the user if they "
+        f"will end the month over- or under-budget, by how many days or "
+        f"by what amount. Mention the dominant spending category by name. "
+        f"Close with ONE concrete, actionable suggestion. Start with a "
+        f"single fitting emoji. No markdown, no headings, no lists — plain "
+        f"sentences only."
+    )
+    user_summary = (
+        f"Month so far: spent={spent:.2f}, budget={budget:.2f}. "
+        f"Day {day} of {days_in_month}. Days remaining: {days_remaining}. "
+        f"Projected month-end at current pace: {pace:.2f}. "
+        f"Transactions: {len(month_rows)}. "
+        f"Top categories: {', '.join(f'{c}={v:.0f}' for c, v in top_cats) or 'none'}."
+    )
+
+    try:
+        session_id = f"advice-{now.timestamp()}"
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=session_id,
+            system_message=system_prompt,
+        ).with_model("openai", "gpt-4o-mini")
+        raw = await chat.send_message(UserMessage(text=user_summary))
+        advice = str(raw).strip().strip('"').strip("`")
+    except Exception as e:
+        logger.error(f"advice LLM error: {e}")
+        advice = ""
+
+    return {"advice": advice, **metrics}
 
 
 app.include_router(api_router)

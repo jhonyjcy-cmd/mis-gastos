@@ -1,223 +1,300 @@
-"""Backend tests for the gastos (expenses) API.
+"""Backend tests for the new AI endpoints (process-text, parse-sms, advice)
+and a smoke check of pre-existing endpoints.
 
-Tests:
-  1. GET  /api/gastos
-  2. GET  /api/summary
-  3. GET  /api/budget
-  4. POST /api/budget
-  5. POST /api/process-receipt with a tiny 1x1 JPEG (and lang=es)
-
-The backend URL is read from /app/frontend/.env (EXPO_PUBLIC_BACKEND_URL).
+Targets the public ingress URL only (EXPO_PUBLIC_BACKEND_URL) — never
+localhost. All inserted rows are cleaned up via POST /api/gastos/delete.
 """
+from __future__ import annotations
 
 import os
 import sys
-import time
 import json
-import uuid
-import base64
+import re
 from pathlib import Path
+from typing import Any
 
-import httpx
+import requests
 
 
-def _read_backend_url() -> str:
+def _load_backend_url() -> str:
     env_path = Path("/app/frontend/.env")
-    for line in env_path.read_text().splitlines():
+    txt = env_path.read_text(encoding="utf-8")
+    for line in txt.splitlines():
         line = line.strip()
-        if line.startswith("EXPO_PUBLIC_BACKEND_URL="):
-            v = line.split("=", 1)[1].strip().strip('"').strip("'")
-            return v.rstrip("/")
+        if line.startswith("EXPO_PUBLIC_BACKEND_URL"):
+            _, _, val = line.partition("=")
+            return val.strip().strip('"').strip("'").rstrip("/")
     raise RuntimeError("EXPO_PUBLIC_BACKEND_URL not found in /app/frontend/.env")
 
 
-BASE = _read_backend_url() + "/api"
-print(f"[setup] Backend base URL: {BASE}")
+BACKEND_URL = _load_backend_url()
+API = f"{BACKEND_URL}/api"
+
+RESULTS: list[tuple[str, bool, str]] = []
+INSERTED_IDS: list[Any] = []
 
 
-# Tiny 1x1 px JPEG (provided in review request)
-TINY_JPEG_B64 = (
-    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
-    "EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQ"
-    "EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wA"
-    "ARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAr/xAAUEAEAAAAAAA"
-    "AAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAA"
-    "AAAAD/2gAMAwEAAhEDEQA/AL+f/9k="
-)
-
-
-results = []
-
-
-def record(name: str, ok: bool, detail: str = ""):
+def record(name: str, ok: bool, reason: str) -> None:
     status = "PASS" if ok else "FAIL"
-    print(f"[{status}] {name}: {detail}")
-    results.append((name, ok, detail))
+    print(f"[{status}] {name} — {reason}")
+    RESULTS.append((name, ok, reason))
 
 
-def test_get_gastos(client: httpx.Client):
+def _safe_get(d: dict, key: str, default=None):
+    return d.get(key, default) if isinstance(d, dict) else default
+
+
+def _track_inserted(saved: Any) -> None:
+    if isinstance(saved, dict) and "id" in saved and saved["id"] is not None:
+        INSERTED_IDS.append(saved["id"])
+
+
+# ---------------- Tests ----------------
+def test_process_text_es() -> None:
+    name = "POST /api/process-text (es)"
     try:
-        r = client.get(f"{BASE}/gastos", timeout=30)
-        ok = r.status_code == 200
-        body = r.json() if ok else None
-        if ok and isinstance(body, dict) and "gastos" in body and isinstance(body["gastos"], list):
-            record("GET /api/gastos", True, f"200 OK, {len(body['gastos'])} rows")
-            return body["gastos"]
-        record("GET /api/gastos", False, f"status={r.status_code} body={r.text[:200]}")
-    except Exception as e:
-        record("GET /api/gastos", False, f"exception={e}")
-    return None
-
-
-def test_get_summary(client: httpx.Client):
-    try:
-        r = client.get(f"{BASE}/summary", timeout=30)
+        body = {"text": "Almuerzo en Subway por 12.500 pesos", "lang": "es"}
+        r = requests.post(f"{API}/process-text", json=body, timeout=60)
         if r.status_code != 200:
-            record("GET /api/summary", False, f"status={r.status_code} body={r.text[:200]}")
-            return None
-        body = r.json()
-        required = {"spent", "monthly_budget", "percentage", "month", "count"}
-        missing = required - set(body.keys())
-        if missing:
-            record("GET /api/summary", False, f"missing keys: {missing}, body={body}")
-            return None
-        record("GET /api/summary", True, f"keys ok: spent={body['spent']} budget={body['monthly_budget']} pct={body['percentage']} month={body['month']} count={body['count']}")
-        return body
-    except Exception as e:
-        record("GET /api/summary", False, f"exception={e}")
-    return None
+            return record(name, False, f"status={r.status_code} body={r.text[:300]}")
+        data = r.json()
+        extracted = _safe_get(data, "extracted") or {}
+        saved = _safe_get(data, "saved") or {}
+        monto = float(extracted.get("monto", 0) or 0)
+        comercio = str(extracted.get("comercio", ""))
+        categoria = str(extracted.get("categoria", ""))
+        fecha = str(extracted.get("fecha", ""))
+        _track_inserted(saved)
 
-
-def test_get_budget(client: httpx.Client):
-    try:
-        r = client.get(f"{BASE}/budget", timeout=30)
-        if r.status_code != 200:
-            record("GET /api/budget", False, f"status={r.status_code} body={r.text[:200]}")
-            return None
-        body = r.json()
-        if "monthly_budget" not in body:
-            record("GET /api/budget", False, f"missing monthly_budget, body={body}")
-            return None
-        try:
-            v = float(body["monthly_budget"])
-        except Exception:
-            record("GET /api/budget", False, f"monthly_budget not a float: {body}")
-            return None
-        record("GET /api/budget", True, f"monthly_budget={v}")
-        return v
-    except Exception as e:
-        record("GET /api/budget", False, f"exception={e}")
-    return None
-
-
-def test_post_budget(client: httpx.Client, original: float | None):
-    target = 2000000.0
-    try:
-        r = client.post(f"{BASE}/budget", json={"monthly_budget": target}, timeout=30)
-        if r.status_code != 200:
-            record("POST /api/budget", False, f"status={r.status_code} body={r.text[:200]}")
-            return
-        body = r.json()
-        if abs(float(body.get("monthly_budget", 0)) - target) > 0.001:
-            record("POST /api/budget", False, f"response did not echo budget: {body}")
-            return
-        # Verify persistence with a GET
-        r2 = client.get(f"{BASE}/budget", timeout=30)
-        if r2.status_code != 200 or abs(float(r2.json().get("monthly_budget", 0)) - target) > 0.001:
-            record("POST /api/budget", False, f"persistence check failed: GET={r2.text[:200]}")
-            return
-        record("POST /api/budget", True, f"persisted budget={target}")
-    except Exception as e:
-        record("POST /api/budget", False, f"exception={e}")
-    finally:
-        # Restore the original budget so we don't trash real settings
-        if original is not None:
-            try:
-                client.post(f"{BASE}/budget", json={"monthly_budget": original}, timeout=30)
-                print(f"[cleanup] Restored monthly_budget to {original}")
-            except Exception as e:
-                print(f"[cleanup] WARN: failed to restore budget: {e}")
-
-
-def test_process_receipt(client: httpx.Client):
-    """POST /api/process-receipt with the tiny 1x1 JPEG.
-
-    Acceptable outcomes:
-      - 200 + {extracted, saved}: success path (LLM returned something parsable).
-      - 422 or 502: LLM rejected the image. Must NOT be a 500.
-    """
-    inserted_id = None
-    try:
-        payload = {"image_base64": TINY_JPEG_B64, "lang": "es"}
-        r = client.post(f"{BASE}/process-receipt", json=payload, timeout=120)
-        sc = r.status_code
-        try:
-            body = r.json()
-        except Exception:
-            body = None
-        if sc == 200:
-            if not isinstance(body, dict) or "extracted" not in body or "saved" not in body:
-                record("POST /api/process-receipt", False, f"200 but missing keys, body={str(body)[:300]}")
-                return None
-            extracted = body.get("extracted") or {}
-            saved = body.get("saved") or {}
-            inserted_id = saved.get("id") if isinstance(saved, dict) else None
-            record(
-                "POST /api/process-receipt",
-                True,
-                f"200 OK extracted={extracted} saved.id={inserted_id}",
-            )
-            return inserted_id
-        if sc in (422, 502):
-            record(
-                "POST /api/process-receipt",
-                True,
-                f"clean {sc} (LLM rejected tiny image as expected): {str(body)[:200]}",
-            )
-            return None
-        # 500 / other → fail
+        problems = []
+        if not (11000 <= monto <= 14000):
+            problems.append(f"monto={monto} not ~12500")
+        if "subway" not in comercio.lower():
+            problems.append(f"comercio='{comercio}' missing Subway")
+        es_cats = {
+            "Comida", "Transporte", "Compras", "Entretenimiento",
+            "Servicios", "Salud", "Educación", "Hogar", "Viajes", "Otros",
+        }
+        if categoria not in es_cats:
+            problems.append(f"categoria='{categoria}' not in Spanish set")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+            problems.append(f"fecha='{fecha}' not YYYY-MM-DD")
+        if problems:
+            return record(name, False, "; ".join(problems) + f" | extracted={extracted}")
         record(
-            "POST /api/process-receipt",
-            False,
-            f"unexpected status={sc} body={r.text[:300]}",
+            name, True,
+            f"monto={monto} comercio='{comercio}' categoria='{categoria}' fecha={fecha} saved.id={saved.get('id')}",
         )
-        return None
     except Exception as e:
-        record("POST /api/process-receipt", False, f"exception={e}")
-        return None
-    finally:
-        if inserted_id is not None:
-            try:
-                rd = client.post(
-                    f"{BASE}/gastos/delete",
-                    json={"id": inserted_id},
-                    timeout=30,
-                )
-                print(f"[cleanup] delete inserted id={inserted_id} -> {rd.status_code} {rd.text[:120]}")
-            except Exception as e:
-                print(f"[cleanup] WARN: failed to delete inserted id={inserted_id}: {e}")
+        record(name, False, f"exception: {e}")
 
 
-def main():
-    with httpx.Client() as client:
-        # 1. List
-        test_get_gastos(client)
-        # 2. Summary
-        test_get_summary(client)
-        # 3. Budget GET (capture for restore)
-        original_budget = test_get_budget(client)
-        # 4. Budget POST + persistence + restore
-        test_post_budget(client, original_budget)
-        # 5. Process receipt with tiny image + cleanup
-        test_process_receipt(client)
+def test_parse_sms_es() -> None:
+    name = "POST /api/parse-sms (es)"
+    try:
+        body = {
+            "sms_text": "BANCOLOMBIA Compra por $45.300 en RAPPI 15/05 19:48",
+            "lang": "es",
+        }
+        r = requests.post(f"{API}/parse-sms", json=body, timeout=60)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:300]}")
+        data = r.json()
+        extracted = _safe_get(data, "extracted") or {}
+        saved = _safe_get(data, "saved") or {}
+        monto = float(extracted.get("monto", 0) or 0)
+        comercio = str(extracted.get("comercio", ""))
+        categoria = str(extracted.get("categoria", ""))
+        fecha = str(extracted.get("fecha", ""))
+        _track_inserted(saved)
 
-    print("\n=== SUMMARY ===")
-    fails = [r for r in results if not r[1]]
-    for name, ok, detail in results:
-        print(f"  {'PASS' if ok else 'FAIL'}  {name}  -- {detail}")
-    print(f"\n{len(results) - len(fails)}/{len(results)} passed.")
-    sys.exit(0 if not fails else 1)
+        problems = []
+        if not (44000 <= monto <= 47000):
+            problems.append(f"monto={monto} not ~45300")
+        if "rappi" not in comercio.lower():
+            problems.append(f"comercio='{comercio}' missing RAPPI")
+        es_cats = {
+            "Comida", "Transporte", "Compras", "Entretenimiento",
+            "Servicios", "Salud", "Educación", "Hogar", "Viajes", "Otros",
+        }
+        if categoria not in es_cats:
+            problems.append(f"categoria='{categoria}' not in Spanish set")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+            problems.append(f"fecha='{fecha}' not YYYY-MM-DD")
+        if problems:
+            return record(name, False, "; ".join(problems) + f" | extracted={extracted}")
+        record(
+            name, True,
+            f"monto={monto} comercio='{comercio}' categoria='{categoria}' fecha={fecha} saved.id={saved.get('id')}",
+        )
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+REQUIRED_ADVICE_METRICS = [
+    "spent", "budget", "pace", "day_of_month",
+    "days_in_month", "days_remaining", "transactions", "top_categories",
+]
+
+
+def _check_advice_payload(data: dict) -> list[str]:
+    problems = []
+    if "advice" not in data:
+        problems.append("missing 'advice' key")
+    elif not isinstance(data["advice"], str):
+        problems.append(f"advice not str (type={type(data['advice']).__name__})")
+    for key in REQUIRED_ADVICE_METRICS:
+        if key not in data:
+            problems.append(f"missing metric '{key}'")
+            continue
+        if key == "top_categories":
+            if not isinstance(data[key], list):
+                problems.append(f"{key} not list")
+            continue
+        if not isinstance(data[key], (int, float)):
+            problems.append(f"{key} not numeric (got {type(data[key]).__name__}={data[key]!r})")
+    return problems
+
+
+def test_advice_es() -> None:
+    name = "GET /api/advice?lang=es"
+    try:
+        r = requests.get(f"{API}/advice", params={"lang": "es"}, timeout=90)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:300]}")
+        data = r.json()
+        problems = _check_advice_payload(data)
+        # advice may legitimately be "" if no transactions this month; otherwise should be non-empty
+        if data.get("transactions", 0) > 0 and not str(data.get("advice", "")).strip():
+            problems.append("advice empty despite transactions>0")
+        if problems:
+            return record(name, False, "; ".join(problems) + f" | keys={list(data.keys())}")
+        advice = str(data.get("advice", ""))
+        record(
+            name, True,
+            f"advice_len={len(advice)} txns={data.get('transactions')} spent={data.get('spent')} budget={data.get('budget')} pace={data.get('pace')} top={data.get('top_categories')} sample='{advice[:80]}'",
+        )
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+def test_advice_en() -> None:
+    name = "GET /api/advice?lang=en"
+    try:
+        r = requests.get(f"{API}/advice", params={"lang": "en"}, timeout=90)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:300]}")
+        data = r.json()
+        problems = _check_advice_payload(data)
+        advice = str(data.get("advice", ""))
+        # If we have transactions, advice should be in English. Heuristic:
+        # check for at least one common English word; reject if dominated by
+        # obvious Spanish markers.
+        if data.get("transactions", 0) > 0:
+            if not advice.strip():
+                problems.append("advice empty despite transactions>0")
+            else:
+                lower = advice.lower()
+                spanish_markers = [" estás ", " estas ", " gastado ", " presupuesto ", " días ", " dias ", " mes ", " ahorrar ", "¡", "¿"]
+                if any(m in f" {lower} " for m in spanish_markers):
+                    problems.append(f"advice looks Spanish, not English: '{advice[:120]}'")
+        if problems:
+            return record(name, False, "; ".join(problems))
+        record(
+            name, True,
+            f"advice_len={len(advice)} txns={data.get('transactions')} sample='{advice[:80]}'",
+        )
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+def test_gastos() -> None:
+    name = "GET /api/gastos"
+    try:
+        r = requests.get(f"{API}/gastos", timeout=30)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:200]}")
+        data = r.json()
+        if "gastos" not in data or not isinstance(data["gastos"], list):
+            return record(name, False, f"missing 'gastos' list, got keys={list(data.keys())}")
+        record(name, True, f"count={len(data['gastos'])}")
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+def test_summary() -> None:
+    name = "GET /api/summary"
+    try:
+        r = requests.get(f"{API}/summary", timeout=30)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:200]}")
+        data = r.json()
+        required = {"spent", "monthly_budget", "percentage", "month", "count"}
+        missing = required - set(data.keys())
+        if missing:
+            return record(name, False, f"missing keys: {missing}")
+        record(name, True, f"spent={data['spent']} budget={data['monthly_budget']} pct={data['percentage']} count={data['count']}")
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+def test_budget() -> None:
+    name = "GET /api/budget"
+    try:
+        r = requests.get(f"{API}/budget", timeout=30)
+        if r.status_code != 200:
+            return record(name, False, f"status={r.status_code} body={r.text[:200]}")
+        data = r.json()
+        if "monthly_budget" not in data or not isinstance(data["monthly_budget"], (int, float)):
+            return record(name, False, f"invalid monthly_budget: {data}")
+        record(name, True, f"monthly_budget={data['monthly_budget']}")
+    except Exception as e:
+        record(name, False, f"exception: {e}")
+
+
+def cleanup_inserted() -> None:
+    if not INSERTED_IDS:
+        print("\n[cleanup] no inserted rows to delete")
+        return
+    print(f"\n[cleanup] deleting {len(INSERTED_IDS)} inserted row(s): {INSERTED_IDS}")
+    for row_id in INSERTED_IDS:
+        try:
+            r = requests.post(
+                f"{API}/gastos/delete",
+                json={"id": row_id},
+                timeout=30,
+            )
+            ok = r.status_code == 200
+            print(f"  - id={row_id}: status={r.status_code} body={r.text[:120]}")
+            if not ok:
+                record(f"cleanup id={row_id}", False, f"status={r.status_code}")
+        except Exception as e:
+            print(f"  - id={row_id}: exception {e}")
+            record(f"cleanup id={row_id}", False, f"exception: {e}")
+
+
+def main() -> int:
+    print(f"Backend URL: {API}\n")
+    # Pre-existing endpoints first (cheap)
+    test_gastos()
+    test_summary()
+    test_budget()
+    # New endpoints
+    test_process_text_es()
+    test_parse_sms_es()
+    test_advice_es()
+    test_advice_en()
+    # Cleanup
+    cleanup_inserted()
+
+    print("\n================= SUMMARY =================")
+    passed = sum(1 for _, ok, _ in RESULTS if ok)
+    failed = sum(1 for _, ok, _ in RESULTS if not ok)
+    for name, ok, reason in RESULTS:
+        print(f"  {'PASS' if ok else 'FAIL'} - {name}: {reason}")
+    print(f"\n{passed} passed / {failed} failed / {len(RESULTS)} total")
+    return 0 if failed == 0 else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

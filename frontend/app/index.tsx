@@ -24,6 +24,8 @@ import MonthSelector from "@/src/components/MonthSelector";
 import CategoryDonut from "@/src/components/CategoryDonut";
 import AddReceiptSheet from "@/src/components/AddReceiptSheet";
 import CastSheet from "@/src/components/CastSheet";
+import VoiceSheet from "@/src/components/VoiceSheet";
+import AdviceCard from "@/src/components/AdviceCard";
 import { useBudget } from "@/src/state/budget";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -88,6 +90,7 @@ export default function Dashboard() {
   const [langOpen, setLangOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [castOpen, setCastOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   // YYYY-MM string or "all". Defaults to current month.
   const [monthFilter, setMonthFilter] = useState<string>(() => {
     const d = new Date();
@@ -396,6 +399,7 @@ export default function Dashboard() {
           data={filteredGastos}
           ListHeaderComponent={
             <>
+              <AdviceCard refreshKey={`${spent}-${gastos.length}`} />
               <MonthSelector
                 value={monthFilter}
                 onChange={setMonthFilter}
@@ -471,6 +475,17 @@ export default function Dashboard() {
       )}
 
       <TouchableOpacity
+        testID="fab-voice"
+        onPress={() => setVoiceOpen(true)}
+        activeOpacity={0.85}
+        style={[styles.fabMic, { bottom: insets.bottom + 30 }]}
+      >
+        <View style={styles.fabMicInner}>
+          <MaterialIcons name="mic" size={26} color="#A78BFA" />
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
         testID="fab-add-receipt"
         onPress={onPickImage}
         activeOpacity={0.85}
@@ -491,6 +506,12 @@ export default function Dashboard() {
         onClose={() => setSheetOpen(false)}
         onTakePhoto={launchCamera}
         onPickFromGallery={launchGallery}
+      />
+
+      <VoiceSheet
+        visible={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        onSaved={fetchAll}
       />
 
       <CastSheet visible={castOpen} onClose={() => setCastOpen(false)} />
@@ -652,6 +673,23 @@ const styles = StyleSheet.create({
   fabInner: {
     flex: 1,
     borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fabMic: {
+    position: "absolute",
+    right: 96,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    elevation: 8,
+  },
+  fabMicInner: {
+    flex: 1,
+    borderRadius: 26,
+    backgroundColor: "#0F0F13",
+    borderWidth: 1,
+    borderColor: "rgba(139,92,246,0.6)",
     alignItems: "center",
     justifyContent: "center",
   },
