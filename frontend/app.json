@@ -10,12 +10,17 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.gastos.app",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Leer capturas para registrar gastos con IA",
-        "NSCameraUsageDescription": "Tomar foto del recibo para registrar el gasto"
+        "NSCameraUsageDescription": "Tomar foto del recibo para registrar el gasto",
+        "NSMicrophoneUsageDescription": "Dictar gastos por voz para registrarlos con IA",
+        "NSSpeechRecognitionUsageDescription": "Transcribir lo que dictas para registrar el gasto",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
+      "package": "com.gastos.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000"
@@ -24,7 +29,8 @@
       "permissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -35,11 +41,13 @@
     "plugins": [
       "expo-router",
       "expo-localization",
+      "expo-dev-client",
       [
         "expo-image-picker",
         {
           "photosPermission": "Leer capturas para registrar gastos con IA",
-          "cameraPermission": "Tomar foto del recibo para registrar el gasto"
+          "cameraPermission": "Tomar foto del recibo para registrar el gasto",
+          "microphonePermission": "Dictar gastos por voz para registrarlos con IA"
         }
       ],
       [

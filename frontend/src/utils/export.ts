@@ -12,10 +12,11 @@ export type ExportRow = {
   moneda?: string;
 };
 
-/** Escape a value for safe CSV inclusion (RFC 4180 light). */
+/** Escape a value for safe CSV inclusion. Quotes the field whenever it
+ *  contains the active delimiter, a quote, or a line break. */
 function csvEscape(v: unknown): string {
   const s = v === null || v === undefined ? "" : String(v);
-  if (/[",\n\r]/.test(s)) {
+  if (/[";\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
@@ -23,9 +24,23 @@ function csvEscape(v: unknown): string {
 
 export function buildCsv(rows: ExportRow[]): string {
   // Universal Finance CSV — column order designed for direct import into
-  // Excel, Google Sheets, Numbers, QuickBooks, Spendee, Wallet, Mint, etc.
+  // Excel (LATAM/ES locale), Google Sheets, Numbers, QuickBooks, Spendee,
+  // Wallet, Mint, etc.
+  //
+  // We use SEMICOLON (;) as the field separator instead of comma so Excel
+  // in Spanish / Latin-American locales (where the comma is the decimal
+  // separator) automatically splits the rows into columns when the user
+  // double-clicks the .csv file — no "Text to Columns" wizard needed.
+  //
+  // The leading `sep=;` line is a hint Excel reads to force the parser to
+  // use semicolons regardless of the user's regional setting. Google
+  // Sheets, Numbers and LibreOffice politely ignore it.
+  const SEP = ";";
   const header = ["Fecha", "Comercio", "Categoría", "Monto", "Moneda"];
-  const lines = [header.join(",")];
+  const lines = [
+    "sep=" + SEP,
+    header.join(SEP),
+  ];
   for (const r of rows) {
     lines.push(
       [
@@ -34,11 +49,13 @@ export function buildCsv(rows: ExportRow[]): string {
         csvEscape(r.categoria),
         csvEscape(typeof r.monto === "number" ? r.monto.toFixed(2) : r.monto),
         csvEscape(r.moneda || ""),
-      ].join(",")
+      ].join(SEP)
     );
   }
-  // Excel-friendly BOM so non-ASCII (acentos, kanji) opens correctly.
-  return "\ufeff" + lines.join("\n");
+  // Excel-friendly UTF-8 BOM so non-ASCII (acentos, kanji) opens correctly.
+  // Use CRLF line endings — required by Excel on Windows to recognise the
+  // `sep=;` hint and to split rows reliably across all spreadsheet apps.
+  return "\ufeff" + lines.join("\r\n") + "\r\n";
 }
 
 function todayStamp(): string {
