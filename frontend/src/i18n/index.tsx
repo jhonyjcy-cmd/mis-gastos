@@ -829,7 +829,7 @@ type Ctx = {
 };
 
 const I18nContext = createContext<Ctx | null>(null);
-const STORAGE_KEY = "app_lang";
+const STORAGE_KEY = "app_lang_v2";
 
 function detectDeviceLang(): Lang {
   // App default is English. The user can still change it manually from the
