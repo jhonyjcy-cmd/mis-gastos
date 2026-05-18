@@ -255,6 +255,15 @@ type Pack = {
   exportError: string;
   exportShareTitle: string;
   noDataToExport: string;
+  exportTitle: string;
+  exportSubtitle: string;
+  exportHint: string;
+  castTitle: string;
+  castSubtitle: string;
+  castStep1: string;
+  castStep2iOS: string;
+  castStep2Android: string;
+  castGotIt: string;
 };
 
 const PACKS: Record<Lang, Pack> = {
@@ -318,6 +327,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Could not export the file.",
     exportShareTitle: "My Expenses Export",
     noDataToExport: "No expenses to export yet.",
+    exportTitle: "Universal Finance CSV",
+    exportSubtitle: "Compatible with Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint and any spreadsheet or accounting platform.",
+    exportHint: "Columns: Date, Merchant, Category, Amount, Currency.",
+    castTitle: "Cast to TV",
+    castSubtitle: "Mirror the dashboard, charts and expense list to your Smart TV using your phone's native screen mirroring.",
+    castStep1: "Make sure the TV and the phone are on the same Wi-Fi.",
+    castStep2iOS: "iOS · Open Control Center → tap \"Screen Mirroring\" → choose your Apple TV / AirPlay device.",
+    castStep2Android: "Android · Open Quick Settings → tap \"Cast\" or \"Screen Cast\" → choose your Chromecast / Google TV.",
+    castGotIt: "Got it",
   },
   es: {
     greeting: "Hola",
@@ -379,6 +397,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "No se pudo exportar el archivo.",
     exportShareTitle: "Exportación de Mis Gastos",
     noDataToExport: "Aún no hay gastos para exportar.",
+    exportTitle: "CSV Universal de Finanzas",
+    exportSubtitle: "Compatible con Microsoft Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint y cualquier plataforma de contabilidad o finanzas.",
+    exportHint: "Columnas: Fecha, Comercio, Categoría, Monto, Moneda.",
+    castTitle: "Transmitir a TV",
+    castSubtitle: "Proyecta el panel, los gráficos y la lista de gastos en tu Smart TV usando la transmisión nativa del teléfono.",
+    castStep1: "Asegúrate de que la TV y el teléfono estén en la misma red Wi-Fi.",
+    castStep2iOS: "iOS · Abre el Centro de Control → toca \"Duplicar pantalla\" → elige tu Apple TV / dispositivo AirPlay.",
+    castStep2Android: "Android · Abre los Ajustes rápidos → toca \"Transmitir\" → elige tu Chromecast / Google TV.",
+    castGotIt: "Entendido",
   },
   fr: {
     greeting: "Bonjour",
@@ -436,6 +463,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Impossible d'exporter le fichier.",
     exportShareTitle: "Export Mes Dépenses",
     noDataToExport: "Aucune dépense à exporter.",
+    exportTitle: "CSV Universel Finance",
+    exportSubtitle: "Compatible avec Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint et toute plateforme comptable.",
+    exportHint: "Colonnes : Date, Commerce, Catégorie, Montant, Devise.",
+    castTitle: "Diffuser sur TV",
+    castSubtitle: "Diffusez le tableau de bord et les graphiques vers votre Smart TV via la diffusion native du téléphone.",
+    castStep1: "Le téléviseur et le téléphone doivent être sur le même Wi-Fi.",
+    castStep2iOS: "iOS · Centre de contrôle → \"Recopie de l'écran\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · Réglages rapides → \"Cast\" → Chromecast / Google TV.",
+    castGotIt: "Compris",
   },
   de: {
     greeting: "Hallo",
@@ -494,6 +530,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Datei konnte nicht exportiert werden.",
     exportShareTitle: "Export Meine Ausgaben",
     noDataToExport: "Noch keine Ausgaben zum Exportieren.",
+    exportTitle: "Universelle Finanz-CSV",
+    exportSubtitle: "Kompatibel mit Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint und jeder Buchhaltungsplattform.",
+    exportHint: "Spalten: Datum, Händler, Kategorie, Betrag, Währung.",
+    castTitle: "An TV übertragen",
+    castSubtitle: "Spiegle das Dashboard und die Diagramme über die native Bildschirmübertragung auf deinen Smart TV.",
+    castStep1: "TV und Telefon müssen im selben WLAN sein.",
+    castStep2iOS: "iOS · Kontrollzentrum → \"Bildschirmsynchronisierung\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · Schnelleinstellungen → \"Cast\" → Chromecast / Google TV.",
+    castGotIt: "Verstanden",
   },
   pt: {
     greeting: "Olá",
@@ -552,6 +597,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Não foi possível exportar o ficheiro.",
     exportShareTitle: "Exportação das Minhas Despesas",
     noDataToExport: "Ainda não há despesas para exportar.",
+    exportTitle: "CSV Universal de Finanças",
+    exportSubtitle: "Compatível com Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint e qualquer plataforma de contabilidade.",
+    exportHint: "Colunas: Data, Comércio, Categoria, Valor, Moeda.",
+    castTitle: "Transmitir para TV",
+    castSubtitle: "Projete o painel e os gráficos na sua Smart TV usando o espelhamento nativo do telefone.",
+    castStep1: "TV e telemóvel devem estar na mesma Wi-Fi.",
+    castStep2iOS: "iOS · Centro de Controlo → \"Espelhamento de Ecrã\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · Definições rápidas → \"Transmitir\" → Chromecast / Google TV.",
+    castGotIt: "Entendido",
   },
   it: {
     greeting: "Ciao",
@@ -609,6 +663,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Impossibile esportare il file.",
     exportShareTitle: "Esportazione Le Mie Spese",
     noDataToExport: "Nessuna spesa da esportare.",
+    exportTitle: "CSV Universale di Finanza",
+    exportSubtitle: "Compatibile con Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint e qualsiasi piattaforma di contabilità.",
+    exportHint: "Colonne: Data, Esercente, Categoria, Importo, Valuta.",
+    castTitle: "Trasmetti alla TV",
+    castSubtitle: "Proietta dashboard e grafici sulla tua Smart TV usando il mirroring nativo del telefono.",
+    castStep1: "TV e telefono devono essere sulla stessa Wi-Fi.",
+    castStep2iOS: "iOS · Centro di Controllo → \"Duplica Schermo\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · Impostazioni rapide → \"Trasmetti\" → Chromecast / Google TV.",
+    castGotIt: "Capito",
   },
   ja: {
     greeting: "こんにちは",
@@ -690,6 +753,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "ファイルをエクスポートできませんでした。",
     exportShareTitle: "支出のエクスポート",
     noDataToExport: "エクスポートする支出がありません。",
+    exportTitle: "ユニバーサル財務CSV",
+    exportSubtitle: "Excel、Google Sheets、QuickBooks、Spendee、Wallet、Mint など、あらゆる会計プラットフォームと互換性があります。",
+    exportHint: "列: 日付、店舗、カテゴリ、金額、通貨。",
+    castTitle: "TVにキャスト",
+    castSubtitle: "電話のネイティブ画面ミラーリングを使用して、ダッシュボードをスマートTVに投影します。",
+    castStep1: "テレビと電話は同じWi-Fi上にある必要があります。",
+    castStep2iOS: "iOS · コントロールセンター → 「画面ミラーリング」→ Apple TV / AirPlay。",
+    castStep2Android: "Android · クイック設定 → 「キャスト」→ Chromecast / Google TV。",
+    castGotIt: "了解",
   },
   zh: {
     greeting: "你好",
@@ -750,6 +822,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "无法导出文件。",
     exportShareTitle: "我的支出导出",
     noDataToExport: "暂无支出可导出。",
+    exportTitle: "通用财务 CSV",
+    exportSubtitle: "兼容 Excel、Google Sheets、QuickBooks、Spendee、Wallet、Mint 等任何会计平台。",
+    exportHint: "列：日期、商家、类别、金额、货币。",
+    castTitle: "投屏到电视",
+    castSubtitle: "使用手机原生屏幕镜像将仪表板和图表投射到智能电视。",
+    castStep1: "电视和手机必须在同一 Wi-Fi 网络中。",
+    castStep2iOS: "iOS · 控制中心 → \"屏幕镜像\" → Apple TV / AirPlay。",
+    castStep2Android: "Android · 快速设置 → \"投屏\" → Chromecast / Google TV。",
+    castGotIt: "知道了",
   },
   ko: {
     greeting: "안녕하세요",
@@ -811,6 +892,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "파일을 내보낼 수 없습니다.",
     exportShareTitle: "내 지출 내보내기",
     noDataToExport: "내보낼 지출이 없습니다.",
+    exportTitle: "유니버설 금융 CSV",
+    exportSubtitle: "Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint 등 모든 회계 플랫폼과 호환됩니다.",
+    exportHint: "열: 날짜, 가맹점, 카테고리, 금액, 통화.",
+    castTitle: "TV로 캐스트",
+    castSubtitle: "휴대폰의 기본 화면 미러링을 사용하여 대시보드를 스마트 TV로 투사합니다.",
+    castStep1: "TV와 휴대폰이 같은 Wi-Fi에 있어야 합니다.",
+    castStep2iOS: "iOS · 제어 센터 → \"화면 미러링\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · 빠른 설정 → \"캐스트\" → Chromecast / Google TV.",
+    castGotIt: "확인",
   },
   ru: {
     greeting: "Привет",
@@ -873,6 +963,15 @@ const PACKS: Record<Lang, Pack> = {
     exportError: "Не удалось экспортировать файл.",
     exportShareTitle: "Экспорт моих расходов",
     noDataToExport: "Нет расходов для экспорта.",
+    exportTitle: "Универсальный финансовый CSV",
+    exportSubtitle: "Совместим с Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint и любой бухгалтерской платформой.",
+    exportHint: "Столбцы: Дата, Продавец, Категория, Сумма, Валюта.",
+    castTitle: "Транслировать на ТВ",
+    castSubtitle: "Отображайте панель и графики на Smart TV через нативное зеркалирование экрана.",
+    castStep1: "ТВ и телефон должны быть в одной сети Wi-Fi.",
+    castStep2iOS: "iOS · Пункт управления → \"Повтор экрана\" → Apple TV / AirPlay.",
+    castStep2Android: "Android · Быстрые настройки → \"Cast\" → Chromecast / Google TV.",
+    castGotIt: "Понятно",
   },
 };
 

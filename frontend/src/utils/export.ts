@@ -8,6 +8,8 @@ export type ExportRow = {
   categoria: string;
   monto: number;
   created_at?: string;
+  /** ISO 4217-style code or currency symbol to write in the "Moneda" column. */
+  moneda?: string;
 };
 
 /** Escape a value for safe CSV inclusion (RFC 4180 light). */
@@ -20,7 +22,9 @@ function csvEscape(v: unknown): string {
 }
 
 export function buildCsv(rows: ExportRow[]): string {
-  const header = ["Date", "Merchant", "Category", "Amount", "Created At"];
+  // Universal Finance CSV — column order designed for direct import into
+  // Excel, Google Sheets, Numbers, QuickBooks, Spendee, Wallet, Mint, etc.
+  const header = ["Fecha", "Comercio", "Categoría", "Monto", "Moneda"];
   const lines = [header.join(",")];
   for (const r of rows) {
     lines.push(
@@ -29,11 +33,11 @@ export function buildCsv(rows: ExportRow[]): string {
         csvEscape(r.comercio),
         csvEscape(r.categoria),
         csvEscape(typeof r.monto === "number" ? r.monto.toFixed(2) : r.monto),
-        csvEscape(r.created_at || ""),
+        csvEscape(r.moneda || ""),
       ].join(",")
     );
   }
-  // Excel-friendly BOM so non-ASCII (acentos, kanji) opens correctly
+  // Excel-friendly BOM so non-ASCII (acentos, kanji) opens correctly.
   return "\ufeff" + lines.join("\n");
 }
 

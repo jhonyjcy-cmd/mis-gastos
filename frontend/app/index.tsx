@@ -22,6 +22,7 @@ import FlagIcon from "@/src/components/FlagIcon";
 import MonthSelector from "@/src/components/MonthSelector";
 import CategoryDonut from "@/src/components/CategoryDonut";
 import AddReceiptSheet from "@/src/components/AddReceiptSheet";
+import CastSheet from "@/src/components/CastSheet";
 import { useBudget } from "@/src/state/budget";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -85,6 +86,7 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [castOpen, setCastOpen] = useState(false);
   // YYYY-MM string or "all". Defaults to current month.
   const [monthFilter, setMonthFilter] = useState<string>(() => {
     const d = new Date();
@@ -291,6 +293,14 @@ export default function Dashboard() {
           >
             <Ionicons name="settings-outline" size={22} color="#A1A1AA" />
           </TouchableOpacity>
+          <TouchableOpacity
+            testID="open-cast-btn"
+            onPress={() => setCastOpen(true)}
+            style={styles.castBtn}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="tv-outline" size={22} color="#39FF14" />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -438,6 +448,8 @@ export default function Dashboard() {
         onTakePhoto={launchCamera}
         onPickFromGallery={launchGallery}
       />
+
+      <CastSheet visible={castOpen} onClose={() => setCastOpen(false)} />
     </View>
   );
 }
@@ -459,6 +471,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#0F0F13",
     borderWidth: 1,
     borderColor: "#27272A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  castBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(57,255,20,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(57,255,20,0.45)",
     alignItems: "center",
     justifyContent: "center",
   },

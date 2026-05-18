@@ -78,7 +78,11 @@ export default function Settings() {
         Alert.alert(t.exportCsv, t.noDataToExport);
         return;
       }
-      await exportExpensesCsv(rows);
+      // Inject the user's active currency symbol into every row so the
+      // "Moneda" column is filled regardless of the merchant's local format.
+      const moneda = getCurrencySymbol(lang);
+      const enriched = rows.map((g) => ({ ...g, moneda }));
+      await exportExpensesCsv(enriched);
     } catch (e) {
       console.log("export error", e);
       Alert.alert(t.errorTitle, t.exportError);
@@ -157,8 +161,9 @@ export default function Settings() {
             )}
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.exportTitle}>{t.exportCsv}</Text>
-            <Text style={styles.exportSub}>.csv · Excel / Sheets / Numbers</Text>
+            <Text style={styles.exportTitle}>{t.exportTitle}</Text>
+            <Text style={styles.exportSub}>{t.exportSubtitle}</Text>
+            <Text style={styles.exportHint}>{t.exportHint}</Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color="#52525B" />
         </TouchableOpacity>
@@ -257,5 +262,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   exportTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-  exportSub: { color: "#71717A", fontSize: 12, marginTop: 2 },
+  exportSub: { color: "#A1A1AA", fontSize: 12, marginTop: 4, lineHeight: 17 },
+  exportHint: {
+    color: "#39FF14",
+    fontSize: 11,
+    marginTop: 6,
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
 });
