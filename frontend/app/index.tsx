@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
 import { formatMoney, formatDate } from "@/src/utils/format";
 import { formatIntegerMoney } from "@/src/utils/integerMask";
@@ -196,8 +197,8 @@ export default function Dashboard() {
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: false,
-      base64: true,
-      quality: 0.7,
+      base64: false,
+      quality: 0.5,
     });
     handlePickerResult(res);
   };
@@ -213,40 +214,60 @@ export default function Dashboard() {
     const res = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
       allowsEditing: false,
-      base64: true,
-      quality: 0.7,
+      base64: false,
+      quality: 0.5,
     });
     handlePickerResult(res);
   };
 
-  const handlePickerResult = (
+  // Compress + resize before uploading so the receipt is sent ultra-fast and
+  // never bounces the backend body-size limit. We cap the width at 1200 px
+  // (height auto), JPEG @ 50 % quality. expo-image-manipulator returns the
+  // base64 string for us — no native FileSystem read needed.
+  const compressAsset = async (
+    uri: string
+  ): Promise<string | null> => {
+    try {
+      const result = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: 1200 } }],
+        {
+          compress: 0.5,
+          format: ImageManipulator.SaveFormat.JPEG,
+          base64: true,
+        }
+      );
+      return result.base64 ?? null;
+    } catch (e) {
+      console.log("compressAsset error", e);
+      return null;
+    }
+  };
+
+  const handlePickerResult = async (
     res: ImagePicker.ImagePickerResult | undefined
   ) => {
     if (!res || res.canceled) return;
     const asset = res.assets?.[0];
-    if (!asset?.base64) {
+    if (!asset?.uri) {
+      Alert.alert(t.errorTitle, t.couldNotReadImage);
+      return;
+    }
+    const b64 = await compressAsset(asset.uri);
+    if (!b64) {
       Alert.alert(t.errorTitle, t.couldNotReadImage);
       return;
     }
     router.push({
       pathname: "/processing",
-      params: { image: asset.base64 },
+      params: { image: b64 },
     });
   };
 
   const onPickImage = () => {
-    // Native action sheet so the user can choose between snapping a new photo
-    // with the camera or picking an existing screenshot from the gallery.
-    Alert.alert(
-      t.addReceipt,
-      t.chooseSource,
-      [
-        { text: t.takePhoto, onPress: launchCamera },
-        { text: t.fromGallery, onPress: launchGallery },
-        { text: t.cancel, style: "cancel" },
-      ],
-      { cancelable: true }
-    );
+    // Open our custom dark-themed bottom sheet instead of Alert.alert so
+    // the labels remain readable on every Android/iOS theme combination.
+    setSheetOpen(true);
   };
 
   // Real-time spent total computed locally from the visible list so the UI

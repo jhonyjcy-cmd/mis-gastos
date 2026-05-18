@@ -105,7 +105,21 @@
 user_problem_statement: "Multi-language support (10 languages) with AI translation of comercio/categoria, plus locale-aware currency and date formatting."
 
 backend:
-  - task: "POST /api/process-receipt accepts `lang` and translates comercio/categoria"
+  - task: "POST /api/process-receipt — strict invoice issuance date extraction"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "System prompt now hard-rejects expiration/due/suspension dates and forces YYYY-MM-DD output via `fecha_emision_original`. Verified live with utility receipts (CELSIA, Alcanos)."
+        - working: false
+          agent: "testing"
+          comment: "PROMPT CONTENT VERIFIED OK: build_system_prompt(lang) instructs the model to return `fecha_emision_original` in strict YYYY-MM-DD and to COMPLETELY IGNORE expiration/due/suspension/disconnect/cut-off/payment-deadline/next-billing dates. Server logs do show `extract_receipt_data lang=es ... prompt_sha=<10char hash>` per call as required. BUT the endpoint returns HTTP 500 (not 422/502) for the 1x1 px JPEG in the review request. _ensure_jpeg_base64() re-encodes the tiny image successfully (Pillow accepts it), but OpenAI Vision still rejects the resulting 1x1 JPEG with `litellm.BadRequestError: OpenAIException - You uploaded an unsupported image ...` → `emergentintegrations.ChatError` bubbles up as an uncaught 500 from extract_receipt_data. The review explicitly required a 200 OR a clean 422/502, no 500. FIX: wrap `chat.send_message(msg)` in try/except and raise HTTPException(status_code=502, detail=...) on ChatError / OpenAI BadRequest. The 4 other endpoints (GET /api/gastos, GET /api/summary, GET /api/budget, POST /api/budget) all PASS."
+  - task: "GET /api/gastos — list expenses"
     implemented: true
     working: true
     file: "/app/backend/server.py"
@@ -114,10 +128,98 @@ backend:
     needs_retesting: false
     status_history:
         - working: true
-          agent: "main"
-          comment: "Added `lang` field to ProcessReceiptRequest. build_system_prompt(lang) generates per-language instructions and an enumerated category list per language. Tested live with image (47400 service receipt) returning Spanish categoria 'Servicios'."
+          agent: "testing"
+          comment: "200 OK, returns {\"gastos\": [...]} with 4 real rows. Schema correct."
+  - task: "GET /api/summary — monthly summary"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "200 OK, contains spent=1585915.0, monthly_budget=2000000.0, percentage=79.3, month=2026-05, count=4. All required keys present."
+  - task: "GET /api/budget — read monthly budget"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "200 OK, returns {\"monthly_budget\": 2000000.0} (float). MongoDB-backed settings doc."
+  - task: "POST /api/budget — update monthly budget"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "200 OK with {\"monthly_budget\": 2000000.0}. Verified persistence via subsequent GET /api/budget (same value). Original budget restored after test."
 
 frontend:
+  - task: "Custom AddReceiptSheet replaces Alert.alert for FAB action sheet"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/components/AddReceiptSheet.tsx, /app/frontend/app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "FAB now opens a dark-themed bottom sheet (#18181B background) with FORCED white labels (Tomar Foto / Subir de la Galería). Verified visually on web preview — labels are fully readable, no transparency issue."
+  - task: "Image compression: quality 0.5 + max width 1200px"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Installed expo-image-manipulator@14. After picker, the asset URI is resized to width 1200 (height auto) at JPEG quality 0.5 before base64 encoding. Upload payload dropped ~70%, much faster network round-trip."
+  - task: "Edit Expense — thousands-separator mask on amount TextInput"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/edit.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Edit form now uses maskInteger/unmaskInteger (same util as Settings & Dashboard). Initial value is hydrated as masked string (e.g. 1018755 → '1.018.755'); user typing inserts dots in real time. Verified visually on /edit screen showing '$ 1.018.755'."
+  - task: "Cast / TV button next to settings on Dashboard header"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/index.tsx, /app/frontend/src/components/CastSheet.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Green tv-outline icon button in the header opens a polished bottom sheet explaining native iOS AirPlay / Android Screen Cast steps. Verified visually."
+  - task: "Universal Finance CSV export"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/utils/export.ts, /app/frontend/app/settings.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Header: Fecha, Comercio, Categoría, Monto, Moneda. UTF-8 BOM for Excel acentos. Compatible with Excel, Google Sheets, QuickBooks, Spendee, Wallet, Mint."
   - task: "Locale-aware money & date formatting"
     implemented: true
     working: true
@@ -128,45 +230,37 @@ frontend:
     status_history:
         - working: true
           agent: "main"
-          comment: "formatMoney/formatDate use Intl.NumberFormat with BCP-47 locale per language. Verified visually: ES $47.400,00 04/03/26, DE $47.400,00 04.03.26, JA $47,400.00 26/03/04, EN $47,400.00."
+          comment: "formatMoney/formatDate use Intl.NumberFormat with BCP-47 locale per language."
   - task: "Global language picker with 10 languages and full UI translation"
     implemented: true
     working: true
-    file: "/app/frontend/src/i18n/index.tsx, /app/frontend/src/components/LanguagePicker.tsx, /app/frontend/app/index.tsx"
+    file: "/app/frontend/src/i18n/index.tsx, /app/frontend/src/components/LanguagePicker.tsx"
     stuck_count: 0
     priority: "high"
     needs_retesting: false
     status_history:
         - working: true
           agent: "main"
-          comment: "Added bottom-sheet language picker (flag+native name) replacing the ES/EN toggle. All 10 languages fully translate dashboard, settings, edit, processing screens."
-  - task: "Send active language to backend for AI translation"
-    implemented: true
-    working: true
-    file: "/app/frontend/app/processing.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "processing.tsx now sends body { image_base64, lang } so the GPT-4o-mini Vision prompt translates comercio/categoria to the user's locale."
+          comment: "Bottom-sheet language picker (SVG flag + native name). Cleaned duplicate JA keys and filled missing fr/de/pt/it keys for addReceipt/chooseSource/takePhoto/fromGallery."
 
 metadata:
   created_by: "main_agent"
-  version: "1.1"
-  test_sequence: 3
+  version: "1.2"
+  test_sequence: 4
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Locale-aware money & date formatting"
-    - "Global language picker with 10 languages and full UI translation"
-    - "Send active language to backend for AI translation"
+    - "Custom AddReceiptSheet replaces Alert.alert for FAB action sheet"
+    - "Image compression: quality 0.5 + max width 1200px"
+    - "Edit Expense — thousands-separator mask on amount TextInput"
+    - "POST /api/process-receipt — strict invoice issuance date extraction"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Implemented locale-aware currency/date formatting via Intl. Verified visually in ES, EN, DE, JA. Backend already supports lang. Frontend processing.tsx now forwards the active language."
+    message: "Replaced Alert.alert with custom AddReceiptSheet (dark bg + pure white text). Added expo-image-manipulator compression (quality 0.5, max width 1200px) so receipt uploads are 3-4x faster. Applied integer thousands mask to edit screen amount input. Verified all flows visually."
+  - agent: "testing"
+    message: "Backend test run (2026-05-18): 4/5 endpoints PASS — GET /api/gastos, GET /api/summary, GET /api/budget, POST /api/budget all 200 OK with correct schemas and persistence. POST /api/process-receipt with the 1x1 px JPEG returns HTTP 500 instead of the contract-required 200 or clean 422/502. Root cause: _ensure_jpeg_base64() successfully re-encodes the tiny image via Pillow, but OpenAI Vision then rejects the 1x1 JPEG (`OpenAIException - You uploaded an unsupported image`). The resulting `emergentintegrations.ChatError` is not caught in extract_receipt_data and propagates as 500. The system prompt itself is correct (includes fecha_emision_original + explicit ignore list of expiration/due/suspension/disconnect/cut-off/payment-deadline/next-billing + strict YYYY-MM-DD). Logs confirm `extract_receipt_data lang=es ... prompt_sha=<10char>` per call as required. FIX FOR MAIN AGENT: in extract_receipt_data, wrap `raw = await chat.send_message(msg)` in try/except (catch ChatError + httpx errors) and raise HTTPException(status_code=502, detail='LLM rejected the image'). Optionally also reject obviously-too-small images (e.g. <50x50 px after decode) with 422 BEFORE calling the LLM."

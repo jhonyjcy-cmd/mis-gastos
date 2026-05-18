@@ -15,7 +15,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n, CATEGORY_KEYS } from "@/src/i18n";
-import { maskMoney, unmaskMoney } from "../src/utils/moneyMask";
+import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
 import { getCurrencySymbol } from "@/src/utils/format";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -134,13 +134,22 @@ export default function EditGasto() {
   );
 
   const [comercio, setComercio] = useState(params.comercio || "");
-  const [monto, setMonto] = useState(params.monto || "");
+  // Apply the same thousands-separator mask we use on the dashboard / settings
+  // budget field, so editing always shows "45.000" rather than "45000".
+  const [monto, setMonto] = useState<string>(() => {
+    const n = Math.round(Number(params.monto) || 0);
+    return n > 0 ? maskInteger(String(n)) : "";
+  });
   const [categoria, setCategoria] = useState<string>(initialCanonical);
   const [fecha, setFecha] = useState(params.fecha || "");
   const [saving, setSaving] = useState(false);
 
+  const onChangeMonto = (text: string) => {
+    setMonto(maskInteger(text));
+  };
+
   const save = async () => {
-    const m = parseFloat(monto.replace(",", "."));
+    const m = unmaskInteger(monto);
     if (isNaN(m) || m < 0) {
       Alert.alert(t.invalidAmount, t.enterPositive);
       return;
@@ -213,10 +222,10 @@ export default function EditGasto() {
           <TextInput
             testID="edit-monto"
             value={monto}
-            onChangeText={setMonto}
-            keyboardType="decimal-pad"
+            onChangeText={onChangeMonto}
+            keyboardType="number-pad"
             style={styles.amountInput}
-            placeholder="0.00"
+            placeholder={maskInteger("45000")}
             placeholderTextColor="#52525B"
             selectionColor="#39FF14"
           />
