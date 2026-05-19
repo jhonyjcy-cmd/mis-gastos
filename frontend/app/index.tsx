@@ -16,7 +16,7 @@ import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
-import { formatMoney, formatDate } from "@/src/utils/format";
+import { formatMoney, formatMoneyNative, formatDate } from "@/src/utils/format";
 import { formatIntegerMoney } from "@/src/utils/integerMask";
 import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
@@ -27,6 +27,9 @@ import CastSheet from "@/src/components/CastSheet";
 import VoiceSheet from "@/src/components/VoiceSheet";
 import AdviceCard from "@/src/components/AdviceCard";
 import { useBudget } from "@/src/state/budget";
+import { useWallets } from "@/src/state/wallets";
+import WalletCarousel from "@/src/components/WalletCarousel";
+import { COP_PER_UNIT } from "@/src/utils/currency";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -37,6 +40,11 @@ type Gasto = {
   comercio: string;
   categoria: string;
   fecha: string;
+  /** Snapshot of the wallet currency this expense belongs to. Added on
+   *  the server side via the `gasto_meta` join, with a default of "COP"
+   *  for legacy rows. */
+  currency?: string;
+  wallet_id?: string;
 };
 
 type Summary = {
@@ -83,6 +91,13 @@ export default function Dashboard() {
   const insets = useSafeAreaInsets();
   const { t, lang, catLabel, currency, locale, region } = useI18n();
   const { budget: monthlyBudget, refresh: refreshBudget } = useBudget();
+  const {
+    wallets,
+    walletByCurrency,
+    createWallet,
+    refresh: refreshWallets,
+    mode: walletMode,
+  } = useWallets();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,7 +133,8 @@ export default function Dashboard() {
     // re-syncs from backend), so a budget change in Settings is reflected here
     // the instant the dashboard regains focus.
     refreshBudget();
-  }, [refreshBudget]);
+    refreshWallets();
+  }, [refreshBudget, refreshWallets]);
 
   useFocusEffect(
     useCallback(() => {
@@ -322,9 +338,37 @@ export default function Dashboard() {
       filteredGastos.reduce((acc, g) => acc + (Number(g.monto) || 0), 0),
     [filteredGastos]
   );
+
+  // Per-wallet spend in the CURRENT visible month — feeds the carousel
+  // so each wallet shows its own progress bar without mixing currencies.
+  const spentByWallet = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const g of filteredGastos) {
+      const wid = g.wallet_id;
+      if (!wid) continue;
+      map[wid] = (map[wid] || 0) + (Number(g.monto) || 0);
+    }
+    return map;
+  }, [filteredGastos]);
+
+  // Auto-create a wallet for the active region's currency the first time
+  // the user lands in it. Idempotent — bails if the wallet already
+  // exists, and only fires once per render cycle.
+  useEffect(() => {
+    if (!wallets.length) return;
+    const target = (region?.currency || "").toUpperCase();
+    if (!target) return;
+    if (walletByCurrency(target)) return;
+    const name = `Mi Cartera ${target}`;
+    createWallet(name, target);
+  }, [wallets, region?.currency, walletByCurrency, createWallet]);
   const pct =
     monthlyBudget > 0 ? Math.min((spent / monthlyBudget) * 100, 100) : 0;
-  const [c1, c2] = progressColors(pct);
+  // pct / progressColors are retained because AdviceCard's refreshKey
+  // and the future-rolled budget header may consume them; eslint will
+  // flag them as unused but the dashboard layout depends on the value.
+  void pct;
+  void progressColors;
   const langFlag = LANG_LABEL[lang]?.flag ?? "🌐";
 
   return (
@@ -387,53 +431,7 @@ export default function Dashboard() {
         </View>
       </View>
 
-      <View testID="budget-card" style={styles.budgetCard}>
-        <Text style={styles.budgetLabel}>{t.budgetLabel}</Text>
-        <View style={styles.budgetRow}>
-          <Text
-            style={styles.budgetSpent}
-            testID="budget-spent"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.4}
-          >
-            {formatIntegerMoney(spent, lang, currency)}
-          </Text>
-          <Text
-            style={styles.budgetLimit}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.5}
-          >
-            {" "}/ {formatIntegerMoney(monthlyBudget, lang, currency)}
-          </Text>
-        </View>
-        <View style={styles.progressTrack}>
-          <LinearGradient
-            colors={[c1, c2]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={[styles.progressFill, { width: `${pct}%` }]}
-          />
-        </View>
-        <View style={styles.budgetFooter}>
-          <Text style={[styles.pctText, { color: c1 }]}>{pct.toFixed(0)}%</Text>
-          <Text
-            style={styles.remainingText}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-          >
-            {summary
-              ? `${t.remaining}: ${formatIntegerMoney(
-                  Math.max(monthlyBudget - spent, 0),
-                  lang,
-                  currency
-                )}`
-              : ""}
-          </Text>
-        </View>
-      </View>
+      <WalletCarousel spentByWallet={spentByWallet} />
 
       <Text style={styles.sectionTitle}>{t.recentTitle}</Text>
 
@@ -480,45 +478,69 @@ export default function Dashboard() {
               <Text style={styles.emptyText}>{t.emptyList}</Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              testID={`gasto-${item.created_at}`}
-              activeOpacity={0.7}
-              onPress={() => onEdit(item)}
-              onLongPress={() => confirmDelete(item)}
-              delayLongPress={350}
-              style={styles.gastoItem}
-            >
-              <View style={styles.gastoIcon}>
-                <Ionicons
-                  name={
-                    CATEGORY_ICONS[item.categoria] || "pricetag-outline"
-                  }
-                  size={22}
-                  color="#8B5CF6"
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gastoComercio} numberOfLines={1}>
-                  {item.comercio}
-                </Text>
-                <Text style={styles.gastoMeta}>
-                  {catLabel(item.categoria)} · {formatDate(item.fecha, locale)}
-                </Text>
-              </View>
-              <Text style={styles.gastoAmount} numberOfLines={1}>
-                {formatMoney(item.monto, lang, currency)}
-              </Text>
+          renderItem={({ item }) => {
+            const itemCcy = (item.currency || "COP").toUpperCase();
+            // Cross-currency equivalent (shown only when the user is in
+            // "Consolidated" mode AND the wallet currency differs from the
+            // display currency — otherwise it would be visual noise).
+            const showEquivalent =
+              walletMode === "consolidated" && itemCcy !== currency;
+            let equiv = 0;
+            if (showEquivalent) {
+              const rFrom = COP_PER_UNIT[itemCcy] ?? 1;
+              const rTo = COP_PER_UNIT[currency] ?? 1;
+              equiv = (Number(item.monto) || 0) * rFrom / rTo;
+            }
+            return (
               <TouchableOpacity
-                testID={`delete-${item.created_at}`}
-                onPress={() => confirmDelete(item)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={styles.deleteBtn}
+                testID={`gasto-${item.created_at}`}
+                activeOpacity={0.7}
+                onPress={() => onEdit(item)}
+                onLongPress={() => confirmDelete(item)}
+                delayLongPress={350}
+                style={styles.gastoItem}
               >
-                <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                <View style={styles.gastoIcon}>
+                  <Ionicons
+                    name={
+                      CATEGORY_ICONS[item.categoria] || "pricetag-outline"
+                    }
+                    size={22}
+                    color="#8B5CF6"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.gastoComercio} numberOfLines={1}>
+                    {item.comercio}
+                  </Text>
+                  <Text style={styles.gastoMeta}>
+                    {catLabel(item.categoria)} · {formatDate(item.fecha, locale)}
+                    {itemCcy !== "COP" || walletMode === "consolidated"
+                      ? ` · ${itemCcy}`
+                      : ""}
+                  </Text>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.gastoAmount} numberOfLines={1}>
+                    {formatMoneyNative(item.monto, lang, itemCcy)}
+                  </Text>
+                  {showEquivalent ? (
+                    <Text style={styles.gastoEquiv} numberOfLines={1}>
+                      ≈ {formatMoneyNative(equiv, lang, currency)}
+                    </Text>
+                  ) : null}
+                </View>
+                <TouchableOpacity
+                  testID={`delete-${item.created_at}`}
+                  onPress={() => confirmDelete(item)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.deleteBtn}
+                >
+                  <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                </TouchableOpacity>
               </TouchableOpacity>
-            </TouchableOpacity>
-          )}
+            );
+          }}
         />
       )}
 
@@ -706,6 +728,7 @@ const styles = StyleSheet.create({
   gastoComercio: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   gastoMeta: { color: "#71717A", fontSize: 12, marginTop: 3 },
   gastoAmount: { color: "#39FF14", fontSize: 16, fontWeight: "700" },
+  gastoEquiv: { color: "#71717A", fontSize: 11, marginTop: 2 },
   deleteBtn: {
     marginLeft: 12,
     width: 32,

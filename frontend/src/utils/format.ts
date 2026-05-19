@@ -92,6 +92,31 @@ export function formatMoney(
   return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }
 
+/**
+ * Format a money value that is ALREADY in the target currency — i.e.
+ * no COP-base conversion. Use this for per-wallet amounts whose value
+ * was stored natively (e.g. a 50 USD gasto). The decimal rules still
+ * honour the currency convention: COP/JPY/KRW round to integer,
+ * everything else gets 2 decimals.
+ */
+export function formatMoneyNative(
+  value: number,
+  lang: Lang | string,
+  ccy: string,
+): string {
+  const noDecimals = ccy === "JPY" || ccy === "KRW" || ccy === "COP";
+  let body: string;
+  try {
+    body = new Intl.NumberFormat(resolveLocale(lang), {
+      minimumFractionDigits: noDecimals ? 0 : 2,
+      maximumFractionDigits: noDecimals ? 0 : 2,
+    }).format(value);
+  } catch {
+    body = noDecimals ? String(Math.round(value)) : value.toFixed(2);
+  }
+  return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
+}
+
 /** Resolve a BCP-47 locale string from either a language code ("es") or
  *  a fully-qualified locale ("es-CO"). Passing the full locale to the
  *  Intl APIs is what makes "DD/MM" vs "MM/DD" automatic per country. */

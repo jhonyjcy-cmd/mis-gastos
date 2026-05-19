@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { MaterialIcons, Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
+import { useWallets } from "@/src/state/wallets";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -82,7 +83,8 @@ type Props = {
 };
 
 export default function SmsBetaSection({ onParsed }: Props) {
-  const { lang, t } = useI18n();
+  const { lang, t, region, currency } = useI18n();
+  const { walletByCurrency, wallets } = useWallets();
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [simOn, setSimOn] = useState(false);
@@ -98,10 +100,20 @@ export default function SmsBetaSection({ onParsed }: Props) {
     }
     if (!silent) setLoading(true);
     try {
+      const targetCcy = (region?.currency || currency || "COP").toUpperCase();
+      const wallet =
+        walletByCurrency(targetCcy) ||
+        wallets.find((w) => w.is_default) ||
+        wallets[0];
       const r = await fetch(`${BACKEND}/api/parse-sms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sms_text: value, lang }),
+        body: JSON.stringify({
+          sms_text: value,
+          lang,
+          wallet_id: wallet?.id,
+          currency: wallet?.currency || targetCcy,
+        }),
       });
       if (!r.ok) throw new Error("server");
       if (!silent) {

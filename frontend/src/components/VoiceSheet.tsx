@@ -15,6 +15,7 @@ import {
 import { MaterialIcons, Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@/src/i18n";
+import { useWallets } from "@/src/state/wallets";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -79,7 +80,8 @@ function tt(lang: string) {
 }
 
 export default function VoiceSheet({ visible, onClose, onSaved }: Props) {
-  const { lang, t } = useI18n();
+  const { lang, t, region, currency } = useI18n();
+  const { walletByCurrency, wallets } = useWallets();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -104,10 +106,20 @@ export default function VoiceSheet({ visible, onClose, onSaved }: Props) {
     }
     setSaving(true);
     try {
+      const targetCcy = (region?.currency || currency || "COP").toUpperCase();
+      const wallet =
+        walletByCurrency(targetCcy) ||
+        wallets.find((w) => w.is_default) ||
+        wallets[0];
       const r = await fetch(`${BACKEND}/api/process-text`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: value, lang }),
+        body: JSON.stringify({
+          text: value,
+          lang,
+          wallet_id: wallet?.id,
+          currency: wallet?.currency || targetCcy,
+        }),
       });
       if (!r.ok) throw new Error("server");
       reset();

@@ -46,6 +46,8 @@ class Gasto(BaseModel):
 class ProcessReceiptRequest(BaseModel):
     image_base64: str
     lang: Optional[str] = "es"
+    wallet_id: Optional[str] = None
+    currency: Optional[str] = None
 
 
 class BudgetUpdate(BaseModel):
@@ -58,6 +60,8 @@ class ProcessTextRequest(BaseModel):
     extraction to GPT."""
     text: str
     lang: Optional[str] = "es"
+    wallet_id: Optional[str] = None
+    currency: Optional[str] = None
 
 
 class ParseSmsRequest(BaseModel):
@@ -65,6 +69,35 @@ class ParseSmsRequest(BaseModel):
     and we extract the financial fields out of it."""
     sms_text: str
     lang: Optional[str] = "es"
+    wallet_id: Optional[str] = None
+    currency: Optional[str] = None
+
+
+class WalletCreate(BaseModel):
+    """Payload to create a new wallet manually from Settings or auto when
+    the user picks a region whose currency doesn't have a wallet yet."""
+    name: str
+    currency: str
+    is_default: Optional[bool] = False
+
+
+class WalletUpdate(BaseModel):
+    name: Optional[str] = None
+    is_default: Optional[bool] = None
+    color: Optional[str] = None
+    icon: Optional[str] = None
+
+
+class ManualGastoCreate(BaseModel):
+    """Body for `POST /api/gastos` — used when the user adds an expense
+    manually (no OCR, no voice). We need the full set of fields here
+    because nothing is inferred from a receipt."""
+    monto: float
+    comercio: str
+    categoria: str
+    fecha: str
+    wallet_id: str
+    currency: str
 
 
 # ---------- Supabase helpers ----------
@@ -78,9 +111,18 @@ def _supabase_headers():
 
 
 async def supabase_insert_gasto(gasto: dict) -> dict:
+    # Only send canonical columns to Supabase — extras like `date_found`
+    # or `detected_currency` are internal AI metadata that never gets
+    # persisted in the gastos table (they live in MongoDB via gasto_meta).
+    payload = {
+        "monto": float(gasto.get("monto", 0)),
+        "comercio": str(gasto.get("comercio", "Unknown")).strip() or "Unknown",
+        "categoria": str(gasto.get("categoria", "Otros")).strip() or "Otros",
+        "fecha": str(gasto.get("fecha", "")).strip(),
+    }
     url = f"{SUPABASE_URL}/rest/v1/gastos"
     async with httpx.AsyncClient(timeout=20.0) as hc:
-        r = await hc.post(url, json=gasto, headers=_supabase_headers())
+        r = await hc.post(url, json=payload, headers=_supabase_headers())
     if r.status_code >= 400:
         logger.error(f"Supabase insert error: {r.status_code} {r.text}")
         raise HTTPException(status_code=502, detail=f"Supabase error: {r.text}")
@@ -96,6 +138,136 @@ async def supabase_list_gastos() -> List[dict]:
         logger.error(f"Supabase list error: {r.status_code} {r.text}")
         raise HTTPException(status_code=502, detail=f"Supabase error: {r.text}")
     return r.json()
+
+
+# ---------- Wallets (MongoDB-backed, no DDL required) ----------
+# We store wallet definitions in MongoDB so the schema can evolve without
+# requiring the user to run any SQL in Supabase. Each gasto in Supabase is
+# associated to a wallet via a parallel MongoDB collection (`gasto_meta`)
+# keyed by Supabase's integer primary key `id`. Legacy rows without meta
+# automatically belong to the "Mi Cartera COP" default wallet — that
+# back-fill happens on startup.
+
+import uuid as _uuid
+
+WALLET_PALETTE = [
+    {"color": "#39FF14", "icon": "cash-outline"},
+    {"color": "#8B5CF6", "icon": "wallet-outline"},
+    {"color": "#F59E0B", "icon": "card-outline"},
+    {"color": "#22D3EE", "icon": "globe-outline"},
+    {"color": "#EC4899", "icon": "pricetag-outline"},
+    {"color": "#34D399", "icon": "trending-up-outline"},
+]
+
+
+def _new_wallet_doc(name: str, currency: str, is_default: bool = False, idx: int = 0) -> dict:
+    """Build a fresh wallet document. `idx` controls which palette colour is
+    assigned so a brand-new app launch lights up with varied tones."""
+    style = WALLET_PALETTE[idx % len(WALLET_PALETTE)]
+    return {
+        "_id": str(_uuid.uuid4()),
+        "name": name,
+        "currency": currency.upper(),
+        "color": style["color"],
+        "icon": style["icon"],
+        "is_default": bool(is_default),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+async def ensure_default_wallet() -> dict:
+    """Create the bootstrap COP wallet on a fresh install. Idempotent."""
+    existing = await db.wallets.find_one({"is_default": True})
+    if existing:
+        return existing
+    # If there are non-default wallets but no flag yet, promote the first.
+    any_w = await db.wallets.find_one({})
+    if any_w:
+        await db.wallets.update_one({"_id": any_w["_id"]}, {"$set": {"is_default": True}})
+        any_w["is_default"] = True
+        return any_w
+    doc = _new_wallet_doc("Mi Cartera COP", "COP", is_default=True, idx=0)
+    await db.wallets.insert_one(doc)
+    logger.info("Bootstrapped default wallet id=%s currency=COP", doc["_id"])
+    return doc
+
+
+async def backfill_gasto_meta() -> int:
+    """Assign every Supabase gasto that has no MongoDB meta entry to the
+    default wallet so legacy data shows up in the new wallets UI."""
+    default = await ensure_default_wallet()
+    rows = await supabase_list_gastos()
+    if not rows:
+        return 0
+    existing_ids = set()
+    async for m in db.gasto_meta.find({}, {"_id": 1}):
+        existing_ids.add(m["_id"])
+    to_insert = []
+    for r in rows:
+        rid = r.get("id")
+        if rid is None or rid in existing_ids:
+            continue
+        to_insert.append({
+            "_id": rid,
+            "wallet_id": default["_id"],
+            "currency": default["currency"],
+        })
+    if to_insert:
+        await db.gasto_meta.insert_many(to_insert)
+        logger.info("Backfilled %d gasto_meta rows → wallet=%s", len(to_insert), default["_id"])
+    return len(to_insert)
+
+
+async def get_wallet_or_404(wallet_id: str) -> dict:
+    w = await db.wallets.find_one({"_id": wallet_id})
+    if not w:
+        raise HTTPException(status_code=404, detail="Billetera no encontrada")
+    return w
+
+
+async def fetch_meta_map(gasto_ids: list) -> dict:
+    """Return {supabase_id: {wallet_id, currency}} for the given ids."""
+    out = {}
+    if not gasto_ids:
+        return out
+    async for m in db.gasto_meta.find({"_id": {"$in": gasto_ids}}):
+        out[m["_id"]] = {"wallet_id": m.get("wallet_id"), "currency": m.get("currency", "COP")}
+    return out
+
+
+async def attach_meta(rows: list) -> list:
+    """Mutate the list of Supabase rows to inject wallet_id + currency."""
+    default = await ensure_default_wallet()
+    ids = [r.get("id") for r in rows if r.get("id") is not None]
+    meta_map = await fetch_meta_map(ids)
+    for r in rows:
+        m = meta_map.get(r.get("id"))
+        if m:
+            r["wallet_id"] = m["wallet_id"]
+            r["currency"] = m["currency"]
+        else:
+            # Legacy row that hasn't been backfilled yet.
+            r["wallet_id"] = default["_id"]
+            r["currency"] = default["currency"]
+    return rows
+
+
+async def insert_gasto_meta(supabase_id, wallet_id: str, currency: str) -> None:
+    """Persist the wallet association immediately after a Supabase insert."""
+    if supabase_id is None:
+        logger.warning("insert_gasto_meta called without supabase_id — skipping")
+        return
+    doc = {
+        "_id": supabase_id,
+        "wallet_id": wallet_id,
+        "currency": currency.upper(),
+    }
+    # Upsert so a retry doesn't break.
+    await db.gasto_meta.update_one(
+        {"_id": supabase_id},
+        {"$set": doc},
+        upsert=True,
+    )
 
 
 async def supabase_delete_gasto(created_at: str) -> int:
@@ -170,26 +342,63 @@ def build_system_prompt(lang: str) -> str:
         f"JSON shape:\n"
         f'  {{ "monto": <number>, "comercio": <string>,\n'
         f'     "categoria": <one of {cats_list}>,\n'
-        f'     "fecha_emision_original": "YYYY-MM-DD" }}\n\n'
+        f'     "fecha_emision_original": "YYYY-MM-DD",\n'
+        f'     "date_found": <boolean>,\n'
+        f'     "currency": "<ISO-4217 3-letter code>" }}\n\n'
         f"RULES\n"
         f"-----\n"
-        f"1. fecha_emision_original — ANALYZE THE RECEIPT AND RETURN ONLY THE\n"
-        f"   PURCHASE OR ISSUANCE DATE (the day the document was created or\n"
-        f"   the transaction happened). COMPLETELY IGNORE any expiration,\n"
-        f"   due, suspension, disconnect, cut-off, payment-deadline or\n"
-        f"   next-billing date. If the issuance date is not visible anywhere\n"
-        f"   on the receipt, you MUST return today: \"{today}\".\n"
-        f"   Convert any date format you find to strict YYYY-MM-DD\n"
-        f"   (e.g. '18/05/2026' → '2026-05-18', 'May 18, 2026' → '2026-05-18').\n\n"
-        f"2. monto — Return the grand TOTAL as a number with no currency\n"
+        f"1. fecha_emision_original — THIS IS THE MOST IMPORTANT FIELD. You\n"
+        f"   MUST extract the date that is PRINTED on the receipt itself —\n"
+        f"   the moment the purchase happened OR the document was issued.\n"
+        f"   DO NOT under any circumstance default to today's date if a\n"
+        f"   real date is visible anywhere on the image. Scan the WHOLE\n"
+        f"   receipt for it: typical locations include:\n"
+        f"     • near the header (\"Fecha\", \"Date\", \"Fecha emisión\",\n"
+        f"       \"Issue date\", \"Fecha de operación\", \"Transaction date\")\n"
+        f"     • near the total or footer\n"
+        f"     • next to the time-stamp (\"DD/MM/YY HH:MM\", \"YYYY-MM-DD HH:MM\")\n"
+        f"     • inside small print like \"Operation 18/05/2026 14:23\"\n"
+        f"   COMPLETELY IGNORE these other dates even if more visible:\n"
+        f"   expiration, due, suspension, disconnect, cut-off,\n"
+        f"   payment-deadline (\"Pagar antes de\", \"Due date\", \"Vencimiento\",\n"
+        f"   \"Pago oportuno\", \"Fecha límite\"), next-billing, validity\n"
+        f"   period (\"Válido hasta\"). Convert any format you find to strict\n"
+        f"   YYYY-MM-DD (e.g. '18/05/2026' → '2026-05-18',\n"
+        f"   'May 18, 2026' → '2026-05-18', '2026-05-18 14:23' → '2026-05-18').\n"
+        f"   ONLY if absolutely no purchase/issuance date is legible on the\n"
+        f"   receipt (blurry, cropped, missing), as a LAST RESORT return\n"
+        f"   today: \"{today}\".\n\n"
+        f"2. date_found — boolean. Return TRUE when the date you put in\n"
+        f"   fecha_emision_original was actually read from the receipt.\n"
+        f"   Return FALSE only if you fell back to today because nothing\n"
+        f"   was legible. This flag is used for auditing — be HONEST.\n\n"
+        f"3. monto — Return the grand TOTAL as a number with no currency\n"
         f"   symbol. Treat dots and commas appearing BEFORE 3 digits as\n"
         f"   thousand separators and strip them (e.g. '45.000' → 45000,\n"
         f"   '1.250.000' → 1250000). A separator is decimal ONLY when it\n"
         f"   is followed by 1 or 2 trailing digits (e.g. '12.50' → 12.50).\n\n"
-        f"3. comercio — The merchant or vendor name. Keep brand names\n"
+        f"4. comercio — The merchant or vendor name. Keep brand names\n"
         f"   verbatim; translate generic descriptions into {lang_name}.\n\n"
-        f"4. categoria — Pick exactly one of: {cats_list}. Write it in\n"
+        f"5. categoria — Pick exactly one of: {cats_list}. Write it in\n"
         f"   {lang_name}.\n\n"
+        f"6. currency — ISO-4217 three-letter code of the currency printed\n"
+        f"   on the receipt. Detect from ALL of:\n"
+        f"     • explicit text (\"USD\", \"EUR\", \"COP\", \"MXN\", \"ARS\",\n"
+        f"       \"GBP\", \"JPY\", \"CNY\", \"AED\", \"CHF\", \"CAD\", \"AUD\",\n"
+        f"       \"KRW\", \"RUB\", \"INR\", \"BRL\")\n"
+        f"     • currency words (\"pesos\", \"dólares\", \"euros\", \"reales\",\n"
+        f"       \"yenes\", \"libras\", \"dirhams\", \"yuanes\", \"won\", \"rublos\",\n"
+        f"       \"rupias\")\n"
+        f"     • symbols ($ → ambiguous, use country/merchant/language\n"
+        f"       context; € → EUR; £ → GBP; ¥ → JPY unless Chinese\n"
+        f"       merchant → CNY; ₹ → INR; ₽ → RUB; ₩ → KRW; د.إ → AED;\n"
+        f"       R$ → BRL)\n"
+        f"     • merchant country (Colombian merchant → COP, Mexican → MXN,\n"
+        f"       Spanish → EUR, Argentine → ARS, etc.)\n"
+        f"     • the user's language as a TIE-BREAKER ({lang_name}) when\n"
+        f"       nothing else disambiguates the dollar sign.\n"
+        f"   The code MUST be uppercase three letters. If you absolutely\n"
+        f"   cannot tell, leave the field as an empty string \"\".\n\n"
         f"All textual values must be in {lang_name}."
     )
 
@@ -388,14 +597,24 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         or data.get("fecha")
         or ""
     ).strip()
+    date_found = bool(data.get("date_found", True))
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        date_found = False
+
+    # Extract currency hint — normalised to uppercase 3-letter ISO code or
+    # empty string. The caller decides what to do when empty (typically
+    # fall back to the active region's currency).
+    raw_ccy = str(data.get("currency") or "").strip().upper()
+    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
 
     return {
         "monto": monto,
         "comercio": comercio,
         "categoria": categoria,
         "fecha": fecha,
+        "date_found": date_found,
+        "detected_currency": detected_ccy,
     }
 
 
@@ -414,13 +633,37 @@ async def process_receipt(req: ProcessReceiptRequest):
         b64 = b64.split(",", 1)[-1]
 
     extracted = await extract_receipt_data(b64, lang=req.lang or "es")
+    # Auto-route to the wallet matching the AI-detected currency. The
+    # client may still pin a specific wallet_id explicitly (e.g. when the
+    # user picks one from the in-app selector); that always wins.
+    wallet, ccy = await _route_extracted_to_wallet(
+        extracted,
+        req_wallet_id=req.wallet_id,
+        req_currency=req.currency,
+    )
     saved = await supabase_insert_gasto(extracted)
-    return {"extracted": extracted, "saved": saved}
+    await insert_gasto_meta(saved.get("id"), wallet["_id"], ccy)
+    saved["wallet_id"] = wallet["_id"]
+    saved["currency"] = ccy
+    # Surface the AI's metadata so the mobile UI can show "Date read from
+    # receipt? ✓" / "Currency detected: USD" badges if it wants.
+    return {
+        "extracted": extracted,
+        "saved": saved,
+        "wallet_id": wallet["_id"],
+        "currency": ccy,
+        "wallet_name": wallet.get("name"),
+        "date_found": extracted.get("date_found", True),
+        "detected_currency": extracted.get("detected_currency", ""),
+    }
 
 
 @api_router.get("/gastos")
-async def list_gastos():
+async def list_gastos(wallet_id: Optional[str] = None):
     rows = await supabase_list_gastos()
+    rows = await attach_meta(rows)
+    if wallet_id:
+        rows = [r for r in rows if r.get("wallet_id") == wallet_id]
     return {"gastos": rows}
 
 
@@ -443,6 +686,9 @@ class UpdateGastoRequest(BaseModel):
 async def delete_gasto(payload: DeleteGastoRequest):
     if payload.id is not None:
         deleted = await supabase_delete_gasto_by_id(payload.id)
+        # Clean up the wallet metadata too — otherwise the orphan
+        # meta would skew per-wallet spent totals on the next fetch.
+        await db.gasto_meta.delete_one({"_id": payload.id})
         return {"deleted": deleted, "by": "id"}
     if payload.created_at:
         deleted = await supabase_delete_gasto(payload.created_at)
@@ -537,7 +783,8 @@ def build_text_extraction_prompt(lang: str, mode: str = "text") -> str:
     return (
         f"{intro} Reply with ONE JSON object only, no markdown.\n"
         f'Shape: {{"monto": <number>, "comercio": <string>, '
-        f'"categoria": <one of {cats_list}>, "fecha": "YYYY-MM-DD"}}.\n'
+        f'"categoria": <one of {cats_list}>, "fecha": "YYYY-MM-DD", '
+        f'"currency": "<ISO-4217 3-letter code or empty string>"}}.\n'
         f"Rules:\n"
         f"- monto: amount as a NUMBER with no currency symbol. Strip "
         f"thousand separators using locale rules (45.000 -> 45000, "
@@ -545,9 +792,18 @@ def build_text_extraction_prompt(lang: str, mode: str = "text") -> str:
         f"- comercio: merchant / vendor name. Keep brand names verbatim; "
         f"translate generic descriptions to {lang_name}.\n"
         f"- categoria: pick EXACTLY one of: {cats_list}.\n"
-        f"- fecha: if the user says today / now / nothing, return "
-        f'"{today}". Resolve relative dates like "yesterday" using today as '
-        f"anchor. Always strict YYYY-MM-DD.\n"
+        f"- fecha: if the user explicitly says today / now / nothing, "
+        f'return "{today}". Resolve relative dates like "yesterday" / '
+        f'"hace 2 días" using today as anchor. Always strict YYYY-MM-DD.\n'
+        f"- currency: detect the ISO-4217 code from cues like \"USD\", "
+        f"\"EUR\", \"COP\", \"MXN\", \"ARS\", \"GBP\", \"JPY\", \"CNY\", "
+        f"\"AED\", \"CHF\", \"CAD\", \"BRL\", \"KRW\", \"RUB\", \"INR\", "
+        f"or words (pesos / dólares / euros / yenes / libras / dirhams / "
+        f"yuanes / won / rublos / rupias / reales). The '$' symbol is "
+        f"ambiguous — use the user's language ({lang_name}) as a "
+        f"tie-breaker (es → COP, en → USD, pt → BRL, etc.). The code MUST "
+        f"be three uppercase letters; use empty string \"\" only when "
+        f"truly indeterminable.\n"
         f"All textual values must be in {lang_name}."
     )
 
@@ -586,28 +842,285 @@ async def extract_from_text(text: str, lang: str = "es", mode: str = "text") -> 
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
     categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
     fecha = str(data.get("fecha") or "").strip()
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+    date_found = bool(fecha and re.match(r"^\d{4}-\d{2}-\d{2}$", fecha))
+    if not date_found:
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    raw_ccy = str(data.get("currency") or "").strip().upper()
+    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
     return {
         "monto": monto,
         "comercio": comercio,
         "categoria": categoria,
         "fecha": fecha,
+        "date_found": date_found,
+        "detected_currency": detected_ccy,
     }
 
 
 @api_router.post("/process-text")
 async def process_text(req: ProcessTextRequest):
     extracted = await extract_from_text(req.text, lang=req.lang or "es", mode="text")
+    wallet, ccy = await _route_extracted_to_wallet(
+        extracted,
+        req_wallet_id=req.wallet_id,
+        req_currency=req.currency,
+    )
     saved = await supabase_insert_gasto(extracted)
-    return {"extracted": extracted, "saved": saved}
+    await insert_gasto_meta(saved.get("id"), wallet["_id"], ccy)
+    saved["wallet_id"] = wallet["_id"]
+    saved["currency"] = ccy
+    return {
+        "extracted": extracted,
+        "saved": saved,
+        "wallet_id": wallet["_id"],
+        "currency": ccy,
+        "wallet_name": wallet.get("name"),
+        "date_found": extracted.get("date_found", True),
+        "detected_currency": extracted.get("detected_currency", ""),
+    }
 
 
 @api_router.post("/parse-sms")
 async def parse_sms(req: ParseSmsRequest):
     extracted = await extract_from_text(req.sms_text, lang=req.lang or "es", mode="sms")
+    wallet, ccy = await _route_extracted_to_wallet(
+        extracted,
+        req_wallet_id=req.wallet_id,
+        req_currency=req.currency,
+    )
     saved = await supabase_insert_gasto(extracted)
-    return {"extracted": extracted, "saved": saved}
+    await insert_gasto_meta(saved.get("id"), wallet["_id"], ccy)
+    saved["wallet_id"] = wallet["_id"]
+    saved["currency"] = ccy
+    return {
+        "extracted": extracted,
+        "saved": saved,
+        "wallet_id": wallet["_id"],
+        "currency": ccy,
+        "wallet_name": wallet.get("name"),
+        "date_found": extracted.get("date_found", True),
+        "detected_currency": extracted.get("detected_currency", ""),
+    }
+
+
+# ---------- Wallet helpers + REST ----------
+async def _resolve_wallet(wallet_id: Optional[str]) -> dict:
+    """Resolve a wallet by id, falling back to the user's default. We always
+    return SOME wallet so legacy callers that don't yet pass wallet_id keep
+    working."""
+    if wallet_id:
+        w = await db.wallets.find_one({"_id": wallet_id})
+        if w:
+            return w
+        logger.warning("Unknown wallet_id=%s — falling back to default", wallet_id)
+    return await ensure_default_wallet()
+
+
+async def ensure_wallet_for_currency(currency: str, name_hint: Optional[str] = None) -> dict:
+    """Find — or transparently CREATE — the wallet that holds a given
+    currency. This is the heart of "automatic routing by currency": when
+    the AI extracts USD from a receipt, the user shouldn't have to
+    manually create a wallet first; the app does it for them.
+
+    `name_hint` is used only when the wallet has to be created. Defaults
+    to `Mi Cartera <CCY>` (matches the auto-create convention the
+    frontend uses when the user switches region)."""
+    ccy = (currency or "").upper().strip()
+    if not ccy or not re.match(r"^[A-Z]{3}$", ccy):
+        # Nothing detected → fall back to the user's default wallet.
+        return await ensure_default_wallet()
+    existing = await db.wallets.find_one({"currency": ccy})
+    if existing:
+        return existing
+    # No wallet for this currency yet → create one. We do NOT make it
+    # default because the user's existing default should stay sticky.
+    total = await db.wallets.count_documents({})
+    name = (name_hint or f"Mi Cartera {ccy}").strip()
+    doc = _new_wallet_doc(name, ccy, is_default=False, idx=total)
+    await db.wallets.insert_one(doc)
+    logger.info(
+        "Auto-created wallet for currency=%s id=%s (triggered by AI extraction)",
+        ccy, doc["_id"],
+    )
+    return doc
+
+
+async def _route_extracted_to_wallet(
+    extracted: dict,
+    req_wallet_id: Optional[str],
+    req_currency: Optional[str],
+) -> tuple[dict, str]:
+    """Decide which wallet a fresh extraction belongs to.
+
+    Priority order:
+      1. Explicit wallet_id from the request (UI long-press / picker).
+      2. AI-detected currency from the receipt / text / SMS itself.
+      3. Currency hint passed by the client (active region's currency).
+      4. The user's default wallet.
+
+    Always returns (wallet_doc, currency_iso_uppercase).
+    """
+    # 1) Honour an explicit wallet id when present and valid.
+    if req_wallet_id:
+        w = await db.wallets.find_one({"_id": req_wallet_id})
+        if w:
+            ccy = (req_currency or w.get("currency") or "COP").upper()
+            return w, ccy
+        logger.warning("Ignoring unknown wallet_id=%s, falling back to AI/region", req_wallet_id)
+
+    # 2) AI-detected currency from the extraction (preferred).
+    ai_ccy = str(extracted.get("detected_currency") or "").upper().strip()
+    if re.match(r"^[A-Z]{3}$", ai_ccy):
+        w = await ensure_wallet_for_currency(ai_ccy)
+        return w, ai_ccy
+
+    # 3) Region currency hint sent by the client.
+    region_ccy = (req_currency or "").upper().strip()
+    if re.match(r"^[A-Z]{3}$", region_ccy):
+        w = await ensure_wallet_for_currency(region_ccy)
+        return w, region_ccy
+
+    # 4) Last resort — default wallet.
+    w = await ensure_default_wallet()
+    return w, w.get("currency", "COP").upper()
+
+
+def _wallet_to_response(w: dict) -> dict:
+    return {
+        "id": w["_id"],
+        "name": w.get("name", ""),
+        "currency": w.get("currency", "COP"),
+        "color": w.get("color", "#8B5CF6"),
+        "icon": w.get("icon", "wallet-outline"),
+        "is_default": bool(w.get("is_default", False)),
+        "created_at": w.get("created_at"),
+    }
+
+
+@api_router.get("/wallets")
+async def list_wallets():
+    """Return every wallet PLUS the live per-wallet spent total computed
+    from the linked Supabase rows. The frontend uses this single payload
+    to paint the wallet carousel and the consolidated badge."""
+    cursor = db.wallets.find({}).sort("created_at", 1)
+    wallets = [w async for w in cursor]
+    if not wallets:
+        # First-ever call from a clean install: bootstrap so the UI has
+        # something to render right away.
+        await ensure_default_wallet()
+        cursor = db.wallets.find({}).sort("created_at", 1)
+        wallets = [w async for w in cursor]
+    rows = await supabase_list_gastos()
+    rows = await attach_meta(rows)
+    spent_by_wallet: dict = {}
+    count_by_wallet: dict = {}
+    month_prefix = datetime.now(timezone.utc).strftime("%Y-%m")
+    for r in rows:
+        wid = r.get("wallet_id")
+        try:
+            amt = float(r.get("monto", 0) or 0)
+        except Exception:
+            amt = 0.0
+        if str(r.get("fecha", "")).startswith(month_prefix):
+            spent_by_wallet[wid] = spent_by_wallet.get(wid, 0.0) + amt
+        count_by_wallet[wid] = count_by_wallet.get(wid, 0) + 1
+    out = []
+    for w in wallets:
+        resp = _wallet_to_response(w)
+        resp["spent_month"] = round(spent_by_wallet.get(w["_id"], 0.0), 2)
+        resp["transactions"] = int(count_by_wallet.get(w["_id"], 0))
+        out.append(resp)
+    return {"wallets": out}
+
+
+@api_router.post("/wallets")
+async def create_wallet(payload: WalletCreate):
+    name = (payload.name or "").strip()
+    currency = (payload.currency or "").upper().strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name requerido")
+    if not currency or len(currency) > 5:
+        raise HTTPException(status_code=400, detail="currency inválida (ISO-4217)")
+    # Reject duplicate currency to keep the model clean: one wallet per
+    # currency is the whole point of "no mezclar divisas".
+    existing = await db.wallets.find_one({"currency": currency})
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Ya existe una billetera para la moneda {currency}",
+        )
+    total = await db.wallets.count_documents({})
+    doc = _new_wallet_doc(name, currency, is_default=bool(payload.is_default), idx=total)
+    if payload.is_default:
+        # Only ONE wallet may be default at a time.
+        await db.wallets.update_many({}, {"$set": {"is_default": False}})
+    elif total == 0:
+        # First wallet ever — force it to be the default.
+        doc["is_default"] = True
+    await db.wallets.insert_one(doc)
+    return {"wallet": _wallet_to_response(doc)}
+
+
+@api_router.patch("/wallets/{wallet_id}")
+async def update_wallet(wallet_id: str, payload: WalletUpdate):
+    w = await get_wallet_or_404(wallet_id)
+    patch = {}
+    if payload.name is not None:
+        nm = payload.name.strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="name no puede ser vacío")
+        patch["name"] = nm
+    if payload.color is not None:
+        patch["color"] = payload.color
+    if payload.icon is not None:
+        patch["icon"] = payload.icon
+    if payload.is_default is True:
+        await db.wallets.update_many({}, {"$set": {"is_default": False}})
+        patch["is_default"] = True
+    if not patch:
+        raise HTTPException(status_code=400, detail="Nada que actualizar")
+    await db.wallets.update_one({"_id": wallet_id}, {"$set": patch})
+    w = await db.wallets.find_one({"_id": wallet_id})
+    return {"wallet": _wallet_to_response(w)}
+
+
+@api_router.delete("/wallets/{wallet_id}")
+async def delete_wallet(wallet_id: str):
+    w = await get_wallet_or_404(wallet_id)
+    if w.get("is_default"):
+        raise HTTPException(status_code=400, detail="No puedes eliminar la billetera por defecto")
+    # Refuse to delete a wallet that still has gastos linked — the user
+    # must reassign them first, otherwise we'd orphan the data.
+    linked = await db.gasto_meta.count_documents({"wallet_id": wallet_id})
+    if linked > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La billetera tiene {linked} gastos asociados. Reasígnalos o elimínalos primero.",
+        )
+    await db.wallets.delete_one({"_id": wallet_id})
+    return {"deleted": 1}
+
+
+@api_router.post("/gastos")
+async def create_manual_gasto(payload: ManualGastoCreate):
+    """Manual expense creation path (no AI). Used by the Add screen."""
+    if payload.monto < 0:
+        raise HTTPException(status_code=400, detail="monto debe ser >= 0")
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", payload.fecha):
+        raise HTTPException(status_code=400, detail="fecha debe ser YYYY-MM-DD")
+    wallet = await _resolve_wallet(payload.wallet_id)
+    ccy = (payload.currency or wallet["currency"]).upper()
+    row = {
+        "monto": float(payload.monto),
+        "comercio": payload.comercio.strip() or "Unknown",
+        "categoria": payload.categoria.strip() or "Others",
+        "fecha": payload.fecha,
+    }
+    saved = await supabase_insert_gasto(row)
+    await insert_gasto_meta(saved.get("id"), wallet["_id"], ccy)
+    saved["wallet_id"] = wallet["_id"]
+    saved["currency"] = ccy
+    return {"saved": saved}
 
 
 @api_router.get("/advice")
@@ -703,6 +1216,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def startup_bootstrap():
+    """Initialise the wallets collection and back-fill any existing Supabase
+    gasto rows with a wallet_id pointing to the default 'Mi Cartera COP'.
+    Idempotent — safe to run on every cold start."""
+    try:
+        await ensure_default_wallet()
+        n = await backfill_gasto_meta()
+        if n:
+            logger.info("Startup: backfilled %d legacy gastos → default wallet", n)
+        else:
+            logger.info("Startup: wallets bootstrap OK, no backfill needed")
+    except Exception as e:
+        # Never block boot if Supabase is unreachable — the rest of the
+        # API will still respond to other calls. We'll retry on demand.
+        logger.warning("Startup bootstrap skipped: %s", e)
 
 
 @app.on_event("shutdown")

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
+import { useWallets } from "@/src/state/wallets";
 import { formatMoney, formatDate } from "@/src/utils/format";
 import Animated, {
   useSharedValue,
@@ -19,7 +20,8 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Processing() {
   const router = useRouter();
   const params = useLocalSearchParams<{ image?: string }>();
-  const { t, lang, catLabel, currency, locale } = useI18n();
+  const { t, lang, catLabel, currency, locale, region } = useI18n();
+  const { walletByCurrency, wallets } = useWallets();
   const [stage, setStage] = useState<"loading" | "success" | "error">(
     "loading"
   );
@@ -81,10 +83,23 @@ export default function Processing() {
         return;
       }
       try {
+        // Resolve the wallet that matches the user's active region. We
+        // prefer the wallet whose currency matches, fall back to the
+        // default wallet if nothing matches yet (e.g. cold install).
+        const targetCcy = (region?.currency || currency || "COP").toUpperCase();
+        const wallet =
+          walletByCurrency(targetCcy) ||
+          wallets.find((w) => w.is_default) ||
+          wallets[0];
         const r = await fetch(`${BACKEND}/api/process-receipt`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image_base64: params.image, lang }),
+          body: JSON.stringify({
+            image_base64: params.image,
+            lang,
+            wallet_id: wallet?.id,
+            currency: wallet?.currency || targetCcy,
+          }),
         });
         const body = await r.json();
         if (cancelled) return;
