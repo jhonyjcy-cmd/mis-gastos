@@ -91,13 +91,18 @@ class WalletUpdate(BaseModel):
 class ManualGastoCreate(BaseModel):
     """Body for `POST /api/gastos` — used when the user adds an expense
     manually (no OCR, no voice). We need the full set of fields here
-    because nothing is inferred from a receipt."""
-    monto: float
-    comercio: str
-    categoria: str
-    fecha: str
+    because nothing is inferred from a receipt.
+
+    `monto` is enforced as a non-negative FLOAT so the field can carry
+    decimal cents (12.50, 88.03, …) without truncation. Supabase's
+    `gastos.monto` column is `numeric`/`double precision`, which round-
+    trips floats exactly. We never coerce this to int."""
+    monto: float = Field(..., ge=0, description="Non-negative decimal amount")
+    comercio: str = Field(..., min_length=1, max_length=200)
+    categoria: str = Field(..., min_length=1, max_length=80)
+    fecha: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     wallet_id: str
-    currency: str
+    currency: str = Field(..., pattern=r"^[A-Z]{3}$")
 
 
 # ---------- Supabase helpers ----------
@@ -372,11 +377,21 @@ def build_system_prompt(lang: str) -> str:
         f"   fecha_emision_original was actually read from the receipt.\n"
         f"   Return FALSE only if you fell back to today because nothing\n"
         f"   was legible. This flag is used for auditing — be HONEST.\n\n"
-        f"3. monto — Return the grand TOTAL as a number with no currency\n"
-        f"   symbol. Treat dots and commas appearing BEFORE 3 digits as\n"
-        f"   thousand separators and strip them (e.g. '45.000' → 45000,\n"
-        f"   '1.250.000' → 1250000). A separator is decimal ONLY when it\n"
-        f"   is followed by 1 or 2 trailing digits (e.g. '12.50' → 12.50).\n\n"
+        f"3. monto — Return the grand TOTAL as a NUMBER (JSON number, not\n"
+        f"   string) with no currency symbol. PRESERVE THE CENTS WITH\n"
+        f"   EXACT PRECISION — never truncate or round 88.03 down to 88,\n"
+        f"   never collapse 12.50 to 12. Use a literal dot as decimal\n"
+        f"   separator regardless of the receipt's locale:\n"
+        f"     • '$88.03'      → 88.03   (USD with 2 cents — keep them)\n"
+        f"     • '€12,50'      → 12.50   (European decimal comma)\n"
+        f"     • '88.030,15'   → 88030.15 (European thousands+decimal)\n"
+        f"     • '45.000'      → 45000   (LATAM thousand-dot, no cents)\n"
+        f"     • '1.250.000'   → 1250000\n"
+        f"     • '¥3,500'      → 3500    (JPY has no decimals)\n"
+        f"   Heuristic: dots/commas appearing BEFORE three digits are\n"
+        f"   thousand separators and must be stripped; a single dot or\n"
+        f"   comma followed by EXACTLY 1 or 2 trailing digits is the\n"
+        f"   decimal separator and MUST be retained in the output.\n\n"
         f"4. comercio — The merchant or vendor name. Keep brand names\n"
         f"   verbatim; translate generic descriptions into {lang_name}.\n\n"
         f"5. categoria — Pick exactly one of: {cats_list}. Write it in\n"
@@ -420,25 +435,29 @@ def _parse_json_from_llm(text: str) -> dict:
     return json.loads(text)
 
 
-def _normalize_monto(raw) -> float:
-    """Convert the LLM's "monto" into a sensible number, defensively.
+NON_DECIMAL_CURRENCIES = {"COP", "JPY", "KRW", "CLP", "ISK", "VND", "PYG"}
 
-    Common pitfall: in many LATAM/European receipts the integer amount uses
-    "." as a thousand separator, so '44.995' (forty-four thousand nine
-    hundred ninety-five pesos) gets emitted by the model as the float
-    44.995 (forty-four point nine nine five). We detect that pattern and
-    rescue it.
 
-    Rules:
-      • If raw is a string containing digits and ONE OR MORE dots/commas,
-        we strip the thousand separators using the standard locale heuristic
-        (last separator with exactly 1 or 2 trailing digits → decimal; any
-        other separator → thousand).
-      • If raw is a float of the form X.YYY where YYY is exactly 3 digits
-        AND the resulting integer ≥ 1000, we assume it was a thousands-dot
-        artefact and multiply by 1000.
-      • Negatives and non-numerics fall back to 0.0.
+def _normalize_monto(raw, currency_hint: Optional[str] = None) -> float:
+    """Convert the LLM's "monto" into a sensible float, defensively.
+
+    `currency_hint` (optional) is the ISO-4217 code the AI detected for
+    this same extraction. When it identifies a currency that uses
+    cents (USD, EUR, GBP, BRL, MXN, etc.) we DISABLE the "X.YYY →
+    X*1000+YYY" thousands-artefact heuristic, because such currencies
+    legitimately have prices like 88.030 / 88.03 which must NOT be
+    multiplied by a thousand. We only apply the heuristic for
+    non-decimal currencies (COP, JPY, KRW...) where the artefact is
+    statistically the only explanation for a 3-decimal float.
+
+    Common pitfall: in many LATAM/European receipts the integer amount
+    uses "." as a thousand separator, so '44.995' (forty-four thousand
+    nine hundred ninety-five pesos) gets emitted by the model as the
+    float 44.995. We detect that pattern and rescue it.
     """
+    ccy = (currency_hint or "").upper()
+    apply_thousands_rescue = ccy == "" or ccy in NON_DECIMAL_CURRENCIES
+
     # --- String path (the LLM sometimes returns "monto": "45.000") ---
     if isinstance(raw, str):
         s = raw.strip().replace(" ", "")
@@ -480,12 +499,16 @@ def _normalize_monto(raw) -> float:
         return 0.0
     # Heuristic: floats with EXACTLY 3 decimal digits (e.g. 44.995, 1.250)
     # and a small integer part are almost always misparsed thousand
-    # separators on LATAM/European receipts. Promote to ×1000 integer.
-    s = f"{n:.10f}".rstrip("0").rstrip(".")
-    if "." in s:
-        int_part, dec_part = s.split(".")
-        if len(dec_part) == 3 and int_part.isdigit() and 1 <= int(int_part) <= 999:
-            return float(int_part + dec_part)
+    # separators on LATAM/European receipts — BUT ONLY for currencies
+    # that don't have cents. For USD/EUR/etc. a value like 88.030
+    # legitimately means 88.03 dollars/euros and the heuristic would
+    # ruin the amount.
+    if apply_thousands_rescue:
+        s = f"{n:.10f}".rstrip("0").rstrip(".")
+        if "." in s:
+            int_part, dec_part = s.split(".")
+            if len(dec_part) == 3 and int_part.isdigit() and 1 <= int(int_part) <= 999:
+                return float(int_part + dec_part)
     return n
 
 
@@ -585,7 +608,12 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         logger.error(f"Failed to parse LLM JSON: {e} | raw={raw}")
         raise HTTPException(status_code=422, detail="No se pudo interpretar la respuesta de la IA")
 
-    monto = _normalize_monto(data.get("monto", 0))
+    # Extract currency hint FIRST so monto normalisation can use it to
+    # decide whether the LATAM "X.YYY → X*1000+YYY" rescue is safe.
+    raw_ccy = str(data.get("currency") or "").strip().upper()
+    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
+
+    monto = _normalize_monto(data.get("monto", 0), currency_hint=detected_ccy)
 
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
     categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
@@ -601,12 +629,6 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         date_found = False
-
-    # Extract currency hint — normalised to uppercase 3-letter ISO code or
-    # empty string. The caller decides what to do when empty (typically
-    # fall back to the active region's currency).
-    raw_ccy = str(data.get("currency") or "").strip().upper()
-    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
 
     return {
         "monto": monto,
@@ -786,9 +808,13 @@ def build_text_extraction_prompt(lang: str, mode: str = "text") -> str:
         f'"categoria": <one of {cats_list}>, "fecha": "YYYY-MM-DD", '
         f'"currency": "<ISO-4217 3-letter code or empty string>"}}.\n'
         f"Rules:\n"
-        f"- monto: amount as a NUMBER with no currency symbol. Strip "
-        f"thousand separators using locale rules (45.000 -> 45000, "
-        f"1,200.50 -> 1200.50).\n"
+        f"- monto: amount as a NUMBER (JSON number, not string) with no "
+        f"currency symbol. PRESERVE THE CENTS EXACTLY — never truncate "
+        f"or round 88.03 down to 88. Strip thousand separators (45.000 -> "
+        f"45000, 1.250.000 -> 1250000) but keep the decimal portion "
+        f"intact (12.50 -> 12.50, $88.03 -> 88.03, €12,50 -> 12.50). "
+        f"Use a literal dot as decimal separator in the output, "
+        f"regardless of the user's locale.\n"
         f"- comercio: merchant / vendor name. Keep brand names verbatim; "
         f"translate generic descriptions to {lang_name}.\n"
         f"- categoria: pick EXACTLY one of: {cats_list}.\n"
@@ -836,7 +862,9 @@ async def extract_from_text(text: str, lang: str = "es", mode: str = "text") -> 
         logger.error(f"Failed to parse LLM JSON ({mode}): {e} | raw={raw}")
         raise HTTPException(status_code=422, detail="No se pudo interpretar la respuesta de la IA")
 
-    monto = _normalize_monto(data.get("monto", 0))
+    raw_ccy = str(data.get("currency") or "").strip().upper()
+    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
+    monto = _normalize_monto(data.get("monto", 0), currency_hint=detected_ccy)
     cats = CATEGORIES_BY_LANG.get(lang.lower() if lang else "es", CATEGORIES_BY_LANG["es"])
     fallback_other = cats[-1]
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
@@ -845,8 +873,6 @@ async def extract_from_text(text: str, lang: str = "es", mode: str = "text") -> 
     date_found = bool(fecha and re.match(r"^\d{4}-\d{2}-\d{2}$", fecha))
     if not date_found:
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    raw_ccy = str(data.get("currency") or "").strip().upper()
-    detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
     return {
         "monto": monto,
         "comercio": comercio,
