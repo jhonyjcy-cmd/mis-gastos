@@ -351,9 +351,13 @@ export default function Dashboard() {
             onPress={() => setLangOpen(true)}
             style={styles.langBtn}
             activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
+            {/* Flag-only button (no language code text) so the title gets
+                ~30 px of extra space and "Mis Gastos" / "Meine Ausgaben"
+                / "Мои Расходы" never overflow on narrow phones. The
+                language is still obvious from the visible flag itself. */}
             <FlagIcon code={region.flagCode} size={22} />
-            <Text style={styles.langText}>{lang.toUpperCase()}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             testID="open-settings-btn"
@@ -562,11 +566,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 24,
   },
-  greeting: { color: "#71717A", fontSize: 14, letterSpacing: 0.5 },
+  greeting: { color: "#71717A", fontSize: 13, letterSpacing: 0.5 },
   title: {
     color: "#FFFFFF",
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: "700",
     marginTop: 2,
   },
@@ -574,7 +578,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexShrink: 1,
     minWidth: 0,
-    marginRight: 10,
+    marginRight: 6,
   },
   settingsBtn: {
     width: 44,

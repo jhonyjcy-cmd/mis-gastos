@@ -39,12 +39,13 @@ export function formatIntegerMoney(
   currency?: string
 ): string {
   const ccy = currency || resolveCurrency(lang);
-  const symbol = symbolForCcy(ccy);
+  const symbol = symbolForCcy(ccy).trim();
 
+  // Base currency (COP) keeps the dense integer mask: "$1.018.755".
   if (ccy === BASE_CURRENCY) {
     const n = Math.round(Number.isFinite(valueCop) ? valueCop : 0);
     const body = maskInteger(String(Math.abs(n))) || "0";
-    return `${symbol}${body}`;
+    return placeSymbol(symbol, body, ccy);
   }
   const converted = convertFromBase(Number(valueCop) || 0, ccy);
   const noDecimals = ccy === "JPY" || ccy === "KRW";
@@ -57,7 +58,14 @@ export function formatIntegerMoney(
   } catch {
     body = noDecimals ? String(Math.round(converted)) : converted.toFixed(2);
   }
-  return `${symbol}${body}`;
+  return placeSymbol(symbol, body, ccy);
+}
+
+/** Identical helper to the one in format.ts — kept local so this module
+ *  has no cyclic import with format.ts. EUR → AFTER with space, else
+ *  symbol goes BEFORE the digits. */
+function placeSymbol(symbol: string, body: string, ccy: string): string {
+  return ccy === "EUR" ? `${body} ${symbol}` : `${symbol}${body}`;
 }
 
 function getLocaleFor(lang?: string): string {

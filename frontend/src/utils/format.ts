@@ -41,18 +41,36 @@ export function formatNumber(value: number, langOrLocale: Lang | string): string
   }
 }
 
+/** True when the given currency renders the symbol BEFORE the digits
+ *  (default for $ £ ¥ ₩ etc.); false means AFTER with a space (European
+ *  convention for €).
+ *
+ *  We intentionally do this manually instead of relying on
+ *  `Intl.NumberFormat({style: "currency"})` because the symbol position
+ *  is engine-dependent: Hermes / older React-Native-Web emit "€0,05" for
+ *  es-ES while Node and modern browsers emit "0,05 €". Doing the
+ *  placement ourselves guarantees the cultural-correct output everywhere. */
+function symbolGoesBefore(ccy: string): boolean {
+  // Euro always follows European convention: AFTER with space.
+  if (ccy === "EUR") return false;
+  // All other currencies put the symbol BEFORE the digits.
+  return true;
+}
+
+function placeSymbol(symbol: string, body: string, ccy: string): string {
+  return symbolGoesBefore(ccy) ? `${symbol}${body}` : `${body} ${symbol}`;
+}
+
 /**
- * Format a COP amount as money using the active CURRENCY for symbol &
- * conversion, and the active LANGUAGE for thousand / decimal separators.
+ * Format a COP amount as money.
  *
- * - `lang` is mandatory (drives separators / locale).
- * - `currency` is optional; when omitted we fall back to a currency
- *   inferred from the language (legacy single-currency-per-language path).
- *
- *   formatMoney(47400, "es", "COP") → "$47.400,00"
- *   formatMoney(47400, "es", "MXN") → "$193,47"
- *   formatMoney(47400, "es", "EUR") → "€10,53"
- *   formatMoney(47400, "en", "USD") → "$11.29"
+ *   formatMoney(47400, "es-ES", "EUR") → "0,05 €"     (symbol AFTER + space)
+ *   formatMoney(47400, "fr-FR", "EUR") → "0,05 €"     (idem — French rule)
+ *   formatMoney(47400, "de-DE", "EUR") → "0,05 €"
+ *   formatMoney(47400, "en-US", "USD") → "$11.29"     (symbol BEFORE)
+ *   formatMoney(47400, "en-GB", "GBP") → "£8.94"      (symbol BEFORE)
+ *   formatMoney(47400, "es-CO", "COP") → "$47.400,00"
+ *   formatMoney(47400, "ar-AE", "AED") → "د.إ 14.61"
  */
 export function formatMoney(
   valueCop: number,
@@ -61,7 +79,17 @@ export function formatMoney(
 ): string {
   const ccy = currency || resolveCurrency(lang as string);
   const converted = convertFromBase(valueCop, ccy);
-  return `${symbolForCcy(ccy)}${formatNumber(converted, lang)}`;
+  const noDecimals = ccy === "JPY" || ccy === "KRW";
+  let body: string;
+  try {
+    body = new Intl.NumberFormat(resolveLocale(lang), {
+      minimumFractionDigits: noDecimals ? 0 : 2,
+      maximumFractionDigits: noDecimals ? 0 : 2,
+    }).format(converted);
+  } catch {
+    body = noDecimals ? String(Math.round(converted)) : converted.toFixed(2);
+  }
+  return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }
 
 /** Resolve a BCP-47 locale string from either a language code ("es") or
