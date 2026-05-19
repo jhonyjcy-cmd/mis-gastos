@@ -450,6 +450,7 @@ export default function Dashboard() {
                 value={monthFilter}
                 onChange={setMonthFilter}
                 lang={lang}
+                locale={locale}
                 allLabel={t.allMonths}
               />
               <CategoryDonut

@@ -1,6 +1,5 @@
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getLocaleFor } from "@/src/utils/format";
 import type { Lang } from "@/src/i18n";
 
 type Props = {
@@ -8,6 +7,10 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   lang: Lang;
+  /** Full BCP-47 locale ("es-CO", "en-US"...) — drives Intl ordering of
+   *  month/year so a Colombian sees "mayo de 2026" while a US user sees
+   *  "May 2026". Falls back to the language code if not supplied. */
+  locale?: string;
   allLabel: string;
 };
 
@@ -23,12 +26,12 @@ function addMonths(ym: string, delta: number): string {
   return `${ny}-${pad(nm)}`;
 }
 
-function formatMonthLabel(ym: string, lang: Lang): string {
+function formatMonthLabel(ym: string, locale: string): string {
   const [y, m] = ym.split("-").map(Number);
   if (!y || !m) return ym;
   const d = new Date(y, m - 1, 1);
   try {
-    const s = new Intl.DateTimeFormat(getLocaleFor(lang), {
+    const s = new Intl.DateTimeFormat(locale, {
       month: "long",
       year: "numeric",
     }).format(d);
@@ -42,10 +45,14 @@ export default function MonthSelector({
   value,
   onChange,
   lang,
+  locale,
   allLabel,
 }: Props) {
+  // Prefer the full region locale ("es-CO" → DD/MM, "en-US" → MM/DD);
+  // fall back to the bare language code for older call sites.
+  const effectiveLocale = locale && /-[A-Z]{2}$/.test(locale) ? locale : lang;
   const isAll = value === "all";
-  const label = isAll ? allLabel : formatMonthLabel(value, lang);
+  const label = isAll ? allLabel : formatMonthLabel(value, effectiveLocale);
 
   const goPrev = () => {
     if (isAll) {
@@ -145,6 +152,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     letterSpacing: 0.3,
-    textTransform: "capitalize",
+    // We intentionally avoid `textTransform: "capitalize"` here because
+    // CSS capitalizes every word ("Mayo De 2026"), which is wrong in
+    // Spanish. The JS-side helper handles the first-letter uppercase.
   },
 });

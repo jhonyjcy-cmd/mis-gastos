@@ -128,13 +128,25 @@ function resolveLocale(input: Lang | string): string {
 }
 
 /**
- * Format a YYYY-MM-DD ISO date according to the user's locale.
+ * Format a YYYY-MM-DD ISO date according to the user's REGIONAL locale.
  *
- * Pass either the bare language code ("es" → es-ES default) OR the
- * full region locale ("es-CO" → DD/MM/YY, "en-US" → MM/DD/YY,
- * "ar-AE" → uses Arabic numerals and Hijri-aware rendering when supported).
+ * Always pass the full region locale (e.g. "es-CO", "en-US", "es-ES")
+ * — that's what makes Intl auto-swap the order:
+ *
+ *   formatDate("2026-05-18", "en-US") → "05/18/2026"   (US: MM/DD/YYYY)
+ *   formatDate("2026-05-18", "es-CO") → "18/05/2026"   (CO: DD/MM/YYYY)
+ *   formatDate("2026-05-18", "es-ES") → "18/05/2026"   (ES: DD/MM/YYYY)
+ *   formatDate("2026-05-18", "de-DE") → "18.05.2026"   (DE: DD.MM.YYYY)
+ *   formatDate("2026-05-18", "ja-JP") → "2026/05/18"   (JP: YYYY/MM/DD)
+ *
+ * 4-digit year is used by default so users always see the full year
+ * (more readable on long expense lists across multiple years).
  */
-export function formatDate(iso: string, langOrLocale: Lang | string): string {
+export function formatDate(
+  iso: string,
+  langOrLocale: Lang | string,
+  yearStyle: "numeric" | "2-digit" = "numeric",
+): string {
   if (!iso) return "";
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
@@ -142,12 +154,15 @@ export function formatDate(iso: string, langOrLocale: Lang | string): string {
   const date = new Date(Number(y), Number(mo) - 1, Number(d));
   try {
     return new Intl.DateTimeFormat(resolveLocale(langOrLocale), {
-      year: "2-digit",
+      year: yearStyle,
       month: "2-digit",
       day: "2-digit",
     }).format(date);
   } catch {
-    return `${d}/${mo}/${y.slice(2)}`;
+    // Defensive fallback — old engines that lack Intl on some locales.
+    return yearStyle === "2-digit"
+      ? `${d}/${mo}/${y.slice(2)}`
+      : `${d}/${mo}/${y}`;
   }
 }
 
