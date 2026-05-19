@@ -19,7 +19,7 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Processing() {
   const router = useRouter();
   const params = useLocalSearchParams<{ image?: string }>();
-  const { t, lang, catLabel, currency } = useI18n();
+  const { t, lang, catLabel, currency, locale } = useI18n();
   const [stage, setStage] = useState<"loading" | "success" | "error">(
     "loading"
   );
@@ -147,7 +147,7 @@ export default function Processing() {
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{t.date}</Text>
             <Text style={styles.resultValue}>
-              {formatDate(result.fecha, lang)}
+              {formatDate(result.fecha, locale)}
             </Text>
           </View>
           <View style={styles.resultRow}>

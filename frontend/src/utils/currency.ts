@@ -32,6 +32,7 @@ export const COP_PER_UNIT: Record<string, number> = {
   CHF: 4700,
   CAD: 3000,
   AUD: 2700,
+  AED: 1140,
 };
 
 const SYMBOL_BY_CCY: Record<string, string> = {
@@ -47,9 +48,10 @@ const SYMBOL_BY_CCY: Record<string, string> = {
   KRW: "₩",
   RUB: "₽",
   INR: "₹",
-  CHF: "Fr",
+  CHF: "CHF ",
   CAD: "$",
   AUD: "$",
+  AED: "د.إ ",
 };
 
 /** Region = one row in the country / currency picker. */
@@ -75,9 +77,11 @@ export const REGIONS: Region[] = [
   // English
   { id: "en-US", flagCode: "US", langCode: "en", currency: "USD", native: "United States" },
   { id: "en-GB", flagCode: "GB", langCode: "en", currency: "GBP", native: "United Kingdom" },
+  { id: "en-CA", flagCode: "CA", langCode: "en", currency: "CAD", native: "Canada" },
   // Western Europe
   { id: "fr-FR", flagCode: "FR", langCode: "fr", currency: "EUR", native: "France" },
   { id: "de-DE", flagCode: "DE", langCode: "de", currency: "EUR", native: "Deutschland" },
+  { id: "de-CH", flagCode: "CH", langCode: "de", currency: "CHF", native: "Schweiz" },
   { id: "it-IT", flagCode: "IT", langCode: "it", currency: "EUR", native: "Italia" },
   { id: "pt-PT", flagCode: "PT", langCode: "pt", currency: "EUR", native: "Portugal" },
   { id: "pt-BR", flagCode: "BR", langCode: "pt", currency: "BRL", native: "Brasil" },
@@ -86,6 +90,8 @@ export const REGIONS: Region[] = [
   { id: "zh-CN", flagCode: "CN", langCode: "zh", currency: "CNY", native: "中国" },
   { id: "ko-KR", flagCode: "KR", langCode: "ko", currency: "KRW", native: "한국" },
   { id: "ru-RU", flagCode: "RU", langCode: "ru", currency: "RUB", native: "Россия" },
+  // Middle East — RTL Arabic UI
+  { id: "ar-AE", flagCode: "AE", langCode: "ar", currency: "AED", native: "الإمارات" },
 ];
 
 export const DEFAULT_REGION_ID = "es-CO";

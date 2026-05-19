@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { I18nManager } from "react-native";
 import * as Localization from "expo-localization";
 import { storage } from "@/src/utils/storage";
 import {
@@ -26,7 +27,8 @@ export type Lang =
   | "ja"
   | "zh"
   | "ko"
-  | "ru";
+  | "ru"
+  | "ar";
 
 export const SUPPORTED_LANGS: Lang[] = [
   "en",
@@ -39,6 +41,7 @@ export const SUPPORTED_LANGS: Lang[] = [
   "zh",
   "ko",
   "ru",
+  "ar",
 ];
 
 export const LANG_LABEL: Record<Lang, { native: string; flag: string }> = {
@@ -52,6 +55,7 @@ export const LANG_LABEL: Record<Lang, { native: string; flag: string }> = {
   zh: { native: "中文", flag: "🇨🇳" },
   ko: { native: "한국어", flag: "🇰🇷" },
   ru: { native: "Русский", flag: "🇷🇺" },
+  ar: { native: "العربية", flag: "🇦🇪" },
 };
 
 // Canonical category keys (also the English labels).
@@ -200,6 +204,18 @@ const CAT: Record<Lang, Record<string, string>> = {
     Home: "Дом",
     Travel: "Путешествия",
     Others: "Прочее",
+  },
+  ar: {
+    Food: "طعام",
+    Transport: "نقل",
+    Shopping: "تسوق",
+    Entertainment: "ترفيه",
+    Services: "خدمات",
+    Health: "صحة",
+    Education: "تعليم",
+    Home: "منزل",
+    Travel: "سفر",
+    Others: "أخرى",
   },
 };
 
@@ -979,7 +995,50 @@ const PACKS: Record<Lang, Pack> = {
     castStep2Android: "Android · Быстрые настройки → \"Cast\" → Chromecast / Google TV.",
     castGotIt: "Понятно",
   },
+  // Arabic — full pack assembled below via spread of `en` to keep TS happy
+  // without forcing translation of every string up-front.
+  ar: {} as Pack,
 };
+
+// --- Arabic translation overrides ---------------------------------------
+// We start from `en` so every Pack key is present (TS-safe) and then
+// override the most visible labels in Arabic. Untranslated strings will
+// render in English on screen until they are filled in, which is a sane
+// fallback for a brand-new locale.
+const AR_OVERRIDES: Partial<Pack> = {
+  greeting: "مرحبا",
+  appTitle: "مصاريفي",
+  budgetLabel: "الميزانية الشهرية",
+  remaining: "المتبقي",
+  recentTitle: "المصاريف الأخيرة",
+  emptyList: "لا توجد مصاريف بعد. اضغط + لإضافة أول واحد.",
+  settingsTitle: "الإعدادات",
+  monthlyBudget: "الميزانية الشهرية",
+  save: "حفظ",
+  saveChanges: "حفظ التغييرات",
+  cancel: "إلغاء",
+  delete: "حذف",
+  amountLabel: "المبلغ",
+  merchantLabel: "المتجر",
+  categoryLabel: "الفئة",
+  dateLabel: "التاريخ",
+  selectLanguage: "اختر البلد والعملة",
+  byCategory: "حسب الفئة",
+  allMonths: "كل الأشهر",
+  addReceipt: "إضافة إيصال",
+  takePhoto: "التقاط صورة",
+  fromGallery: "من المعرض",
+  errorTitle: "خطأ",
+  permRequired: "الإذن مطلوب",
+  permCameraMsg: "إذن الكاميرا مطلوب.",
+  permGalleryMsg: "نحتاج للوصول إلى معرضك.",
+  editGasto: "تعديل المصروف",
+  merchant: "المتجر",
+  category: "الفئة",
+  date: "التاريخ",
+  amount: "المبلغ",
+};
+PACKS.ar = { ...PACKS.en, ...AR_OVERRIDES };
 
 type Ctx = {
   lang: Lang;
@@ -991,6 +1050,10 @@ type Ctx = {
   /** ISO-4217 code derived from the active region. */
   currency: string;
   setRegion: (id: string) => void;
+  /** True when the active language is right-to-left (Arabic, Hebrew, …). */
+  isRTL: boolean;
+  /** BCP-47 locale string used by Intl APIs (e.g. "es-CO", "ar-AE"). */
+  locale: string;
 };
 
 const I18nContext = createContext<Ctx | null>(null);
@@ -1039,6 +1102,25 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     storage.setItem(REGION_STORAGE_KEY, id);
   }, []);
 
+  // Apply RTL layout when the active language is Arabic (or any other RTL
+  // language we add later). On native React Native this only fully takes
+  // effect after a reload — we call forceRTL on every change so the next
+  // launch already mirrors the layout, and we expose `isRTL` so individual
+  // components can flip `flexDirection: row-reverse` immediately for the
+  // current session without waiting for the reload.
+  useEffect(() => {
+    const region = regionById(regionId);
+    const rtl = region.langCode === "ar";
+    try {
+      if (I18nManager.isRTL !== rtl) {
+        I18nManager.allowRTL(rtl);
+        I18nManager.forceRTL(rtl);
+      }
+    } catch {
+      // I18nManager is a no-op on web — safe to ignore.
+    }
+  }, [regionId]);
+
   // Back-compat shim: setLang(lang) picks the first region matching that
   // language so older call sites keep working.
   const setLang = useCallback(
@@ -1062,6 +1144,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       region,
       currency: region.currency,
       setRegion,
+      isRTL: lang === "ar",
+      // BCP-47 locale string — region.id already follows this format
+      // (e.g. "es-CO", "ar-AE") which Intl APIs consume directly.
+      locale: region.id,
     };
   }, [regionId, setLang, setRegion]);
 
@@ -1081,6 +1167,8 @@ export function useI18n(): Ctx {
       region,
       currency: region.currency,
       setRegion: () => {},
+      isRTL: region.langCode === "ar",
+      locale: region.id,
     };
   }
   return ctx;

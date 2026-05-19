@@ -81,7 +81,7 @@ function progressColors(pct: number): [string, string] {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, catLabel, currency } = useI18n();
+  const { t, lang, catLabel, currency, locale } = useI18n();
   const { budget: monthlyBudget, refresh: refreshBudget } = useBudget();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -481,7 +481,7 @@ export default function Dashboard() {
                   {item.comercio}
                 </Text>
                 <Text style={styles.gastoMeta}>
-                  {catLabel(item.categoria)} · {formatDate(item.fecha, lang)}
+                  {catLabel(item.categoria)} · {formatDate(item.fecha, locale)}
                 </Text>
               </View>
               <Text style={styles.gastoAmount} numberOfLines={1}>

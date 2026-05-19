@@ -29,10 +29,10 @@ export function getLocaleFor(lang: Lang | string): string {
 /**
  * Format a number with locale-aware thousands separators and 2 decimals.
  */
-export function formatNumber(value: number, lang: Lang | string): string {
+export function formatNumber(value: number, langOrLocale: Lang | string): string {
   const n = Number.isFinite(value) ? value : 0;
   try {
-    return new Intl.NumberFormat(getLocaleFor(lang), {
+    return new Intl.NumberFormat(resolveLocale(langOrLocale), {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n);
@@ -64,23 +64,65 @@ export function formatMoney(
   return `${symbolForCcy(ccy)}${formatNumber(converted, lang)}`;
 }
 
+/** Resolve a BCP-47 locale string from either a language code ("es") or
+ *  a fully-qualified locale ("es-CO"). Passing the full locale to the
+ *  Intl APIs is what makes "DD/MM" vs "MM/DD" automatic per country. */
+function resolveLocale(input: Lang | string): string {
+  if (!input) return "en-US";
+  // If the caller already passed a "xx-YY" string, trust it.
+  if (typeof input === "string" && /-[A-Z]{2}$/.test(input)) return input;
+  return LOCALE_MAP[input as string] || "en-US";
+}
+
 /**
- * Format a YYYY-MM-DD ISO date according to the user's locale, using a short
- * numeric style (e.g. 12/03/26, 12.03.26, 2026/03/12 depending on language).
+ * Format a YYYY-MM-DD ISO date according to the user's locale.
+ *
+ * Pass either the bare language code ("es" → es-ES default) OR the
+ * full region locale ("es-CO" → DD/MM/YY, "en-US" → MM/DD/YY,
+ * "ar-AE" → uses Arabic numerals and Hijri-aware rendering when supported).
  */
-export function formatDate(iso: string, lang: Lang | string): string {
+export function formatDate(iso: string, langOrLocale: Lang | string): string {
   if (!iso) return "";
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
   const [, y, mo, d] = m;
   const date = new Date(Number(y), Number(mo) - 1, Number(d));
   try {
-    return new Intl.DateTimeFormat(getLocaleFor(lang), {
+    return new Intl.DateTimeFormat(resolveLocale(langOrLocale), {
       year: "2-digit",
       month: "2-digit",
       day: "2-digit",
     }).format(date);
   } catch {
     return `${d}/${mo}/${y.slice(2)}`;
+  }
+}
+
+/** Full date+time formatter (e.g. "5/18/26, 11:45 PM" en-US,
+ *  "18/05/26, 23:45" es-CO, "18.05.26, 23:45" de-DE). */
+export function formatDateTime(d: Date, langOrLocale: Lang | string): string {
+  try {
+    return new Intl.DateTimeFormat(resolveLocale(langOrLocale), {
+      year: "2-digit",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    return d.toLocaleString();
+  }
+}
+
+/** Time-only formatter. Automatically picks 12h (AM/PM) for US / Latam
+ *  locales and 24h for ES / FR / DE / IT / etc. via Intl. */
+export function formatTime(d: Date, langOrLocale: Lang | string): string {
+  try {
+    return new Intl.DateTimeFormat(resolveLocale(langOrLocale), {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    return d.toLocaleTimeString();
   }
 }
