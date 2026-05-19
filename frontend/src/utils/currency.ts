@@ -15,7 +15,16 @@
 
 export const BASE_CURRENCY = "COP";
 
-/** 1 unit of TARGET currency = N units of BASE_CURRENCY (COP). */
+/**
+ * 1 unit of TARGET currency = N units of BASE_CURRENCY (COP).
+ *
+ * These are **fallback / offline** approximations (Q2 2026). At runtime
+ * `src/utils/exchangeRates.ts` fetches the LIVE rates from
+ * `open.er-api.com` and overwrites this table in place via
+ * `applyLiveRates()`. Anything that imports `COP_PER_UNIT` (directly or
+ * via the `convertFromBase/convertToBase` helpers) keeps working
+ * synchronously — it just transparently reads the freshest numbers.
+ */
 export const COP_PER_UNIT: Record<string, number> = {
   COP: 1,
   USD: 4200,
@@ -34,6 +43,39 @@ export const COP_PER_UNIT: Record<string, number> = {
   AUD: 2700,
   AED: 1140,
 };
+
+/** Timestamp (ms epoch) at which COP_PER_UNIT was last refreshed from
+ *  the network. 0 means "still using the bundled fallback table". */
+let _ratesUpdatedAt = 0;
+/** Source of the currently-loaded table (for UI badges). */
+let _ratesSource: "fallback" | "live" | "cache" = "fallback";
+
+/**
+ * Overwrite the in-memory rate table. Called by `exchangeRates.ts`
+ * after a successful fetch (or when restoring a cached snapshot).
+ * Preserves COP=1 and ignores zero/negative values silently.
+ */
+export function applyLiveRates(
+  rates: Record<string, number>,
+  source: "live" | "cache" = "live",
+  updatedAt: number = Date.now(),
+): void {
+  for (const [ccy, value] of Object.entries(rates)) {
+    if (!Number.isFinite(value) || value <= 0) continue;
+    COP_PER_UNIT[ccy] = value;
+  }
+  COP_PER_UNIT.COP = 1;
+  _ratesUpdatedAt = updatedAt;
+  _ratesSource = source;
+}
+
+export function getRatesUpdatedAt(): number {
+  return _ratesUpdatedAt;
+}
+
+export function getRatesSource(): "fallback" | "live" | "cache" {
+  return _ratesSource;
+}
 
 const SYMBOL_BY_CCY: Record<string, string> = {
   COP: "$",

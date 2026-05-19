@@ -334,14 +334,23 @@ export default function Dashboard() {
           <Text style={styles.greeting} numberOfLines={1}>
             {t.greeting} 👋
           </Text>
-          {/* Title is allowed to wrap to two lines so long localised
-              names ("Meine Ausgaben", "Мои Расходы", "Letzte Ausgaben")
-              never collide with the action buttons on narrow phones.
-              We don't use `adjustsFontSizeToFit` here because it is a
-              native-only prop and silently degrades on React Native Web,
-              which previously made the title display as "My Exp..." in
-              the preview. */}
-          <Text style={styles.title} numberOfLines={2}>
+          {/* Title strategy:
+              - Try to fit on ONE line, shrinking the font via
+                `adjustsFontSizeToFit` (native) down to ~70 % of the
+                base size. The prop is silently ignored on RN-Web but
+                doesn't hurt — web already has wider canvas.
+              - Allow up to TWO lines on web / very narrow screens so
+                long localised titles like "Meine Ausgaben" or
+                "Мои Расходы" never display as "Mis ..." with an
+                ellipsis. The native fixed `lineHeight` keeps the
+                wrapped layout tight under the greeting. */}
+          <Text
+            style={styles.title}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            ellipsizeMode="tail"
+          >
             {t.appTitle}
           </Text>
         </View>
@@ -357,7 +366,7 @@ export default function Dashboard() {
                 ~30 px of extra space and "Mis Gastos" / "Meine Ausgaben"
                 / "Мои Расходы" never overflow on narrow phones. The
                 language is still obvious from the visible flag itself. */}
-            <FlagIcon code={region.flagCode} size={22} />
+            <FlagIcon code={region.flagCode} size={24} />
           </TouchableOpacity>
           <TouchableOpacity
             testID="open-settings-btn"
@@ -365,7 +374,7 @@ export default function Dashboard() {
             style={styles.settingsBtn}
             activeOpacity={0.7}
           >
-            <Ionicons name="settings-outline" size={22} color="#A1A1AA" />
+            <Ionicons name="settings-outline" size={20} color="#A1A1AA" />
           </TouchableOpacity>
           <TouchableOpacity
             testID="open-cast-btn"
@@ -373,7 +382,7 @@ export default function Dashboard() {
             style={styles.castBtn}
             activeOpacity={0.7}
           >
-            <MaterialIcons name="cast" size={22} color="#39FF14" />
+            <MaterialIcons name="cast" size={20} color="#39FF14" />
           </TouchableOpacity>
         </View>
       </View>
@@ -581,9 +590,9 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   settingsBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: "#0F0F13",
     borderWidth: 1,
     borderColor: "#27272A",
@@ -591,26 +600,31 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   castBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: "rgba(57,255,20,0.10)",
     borderWidth: 1,
     borderColor: "rgba(57,255,20,0.45)",
     alignItems: "center",
     justifyContent: "center",
   },
-  headerActions: { flexDirection: "row", gap: 8, alignItems: "center", flexShrink: 0 },
-  langBtn: {
+  headerActions: {
     flexDirection: "row",
-    alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
-    height: 44,
-    borderRadius: 22,
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  langBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "rgba(139,92,246,0.12)",
     borderWidth: 1,
     borderColor: "rgba(139,92,246,0.45)",
+    overflow: "hidden",
   },
   langFlag: { fontSize: 18 },
   langText: {

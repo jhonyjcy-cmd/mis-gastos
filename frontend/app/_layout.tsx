@@ -1,10 +1,21 @@
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { I18nProvider } from "@/src/i18n";
 import { BudgetProvider } from "@/src/state/budget";
+import { loadLiveRates } from "@/src/utils/exchangeRates";
 
 export default function RootLayout() {
+  // Hydrate the live FX rates table ASAP on cold boot. Cache replay is
+  // instant; the network refresh happens in the background and silently
+  // falls back to the cached / bundled table if offline. We never await
+  // this in render because COP_PER_UNIT is synchronous and already
+  // populated with sensible defaults.
+  useEffect(() => {
+    loadLiveRates();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <I18nProvider>

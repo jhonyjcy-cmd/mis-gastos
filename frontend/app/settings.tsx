@@ -18,6 +18,7 @@ import { useI18n } from "@/src/i18n";
 import { exportExpensesCsv } from "@/src/utils/export";
 import { useBudget } from "@/src/state/budget";
 import SmsBetaSection from "@/src/components/SmsBetaSection";
+import ExchangeRatesSection from "@/src/components/ExchangeRatesSection";
 import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
 import { getCurrencySymbol } from "@/src/utils/format";
 
@@ -168,6 +169,8 @@ export default function Settings() {
           </View>
           <Ionicons name="chevron-forward" size={20} color="#52525B" />
         </TouchableOpacity>
+
+        <ExchangeRatesSection />
 
         <SmsBetaSection />
       </ScrollView>
