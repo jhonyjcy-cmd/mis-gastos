@@ -69,13 +69,14 @@ export interface Region {
 }
 
 export const REGIONS: Region[] = [
-  // LATAM Spanish (3 different currencies, same UI language)
+  // Default — English speakers first.
+  { id: "en-US", flagCode: "US", langCode: "en", currency: "USD", native: "United States" },
+  // Spanish LATAM (3 currencies, same UI language)
   { id: "es-CO", flagCode: "CO", langCode: "es", currency: "COP", native: "Colombia" },
   { id: "es-ES", flagCode: "ES", langCode: "es", currency: "EUR", native: "España" },
   { id: "es-MX", flagCode: "MX", langCode: "es", currency: "MXN", native: "México" },
   { id: "es-AR", flagCode: "AR", langCode: "es", currency: "ARS", native: "Argentina" },
-  // English
-  { id: "en-US", flagCode: "US", langCode: "en", currency: "USD", native: "United States" },
+  // English (others)
   { id: "en-GB", flagCode: "GB", langCode: "en", currency: "GBP", native: "United Kingdom" },
   { id: "en-CA", flagCode: "CA", langCode: "en", currency: "CAD", native: "Canada" },
   // Western Europe
@@ -85,16 +86,18 @@ export const REGIONS: Region[] = [
   { id: "it-IT", flagCode: "IT", langCode: "it", currency: "EUR", native: "Italia" },
   { id: "pt-PT", flagCode: "PT", langCode: "pt", currency: "EUR", native: "Portugal" },
   { id: "pt-BR", flagCode: "BR", langCode: "pt", currency: "BRL", native: "Brasil" },
+  // Middle East (RTL Arabic UI)
+  { id: "ar-AE", flagCode: "AE", langCode: "ar", currency: "AED", native: "الإمارات" },
   // Asia
   { id: "ja-JP", flagCode: "JP", langCode: "ja", currency: "JPY", native: "日本" },
   { id: "zh-CN", flagCode: "CN", langCode: "zh", currency: "CNY", native: "中国" },
   { id: "ko-KR", flagCode: "KR", langCode: "ko", currency: "KRW", native: "한국" },
   { id: "ru-RU", flagCode: "RU", langCode: "ru", currency: "RUB", native: "Россия" },
-  // Middle East — RTL Arabic UI
-  { id: "ar-AE", flagCode: "AE", langCode: "ar", currency: "AED", native: "الإمارات" },
 ];
 
-export const DEFAULT_REGION_ID = "es-CO";
+// Region used on first launch — keep en-US default so brand-new users
+// see the English interface and USD amounts until they pick their country.
+export const DEFAULT_REGION_ID = "en-US";
 
 export function regionById(id: string | undefined | null): Region {
   if (!id) return REGIONS[0];

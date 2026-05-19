@@ -81,7 +81,7 @@ function progressColors(pct: number): [string, string] {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, catLabel, currency, locale } = useI18n();
+  const { t, lang, catLabel, currency, locale, region } = useI18n();
   const { budget: monthlyBudget, refresh: refreshBudget } = useBudget();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -343,7 +343,7 @@ export default function Dashboard() {
             style={styles.langBtn}
             activeOpacity={0.7}
           >
-            <FlagIcon code={lang} size={22} />
+            <FlagIcon code={region.flagCode} size={22} />
             <Text style={styles.langText}>{lang.toUpperCase()}</Text>
           </TouchableOpacity>
           <TouchableOpacity
