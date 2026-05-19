@@ -26,7 +26,7 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang } = useI18n();
+  const { t, lang, currency } = useI18n();
   const { budget: currentBudget, saveBudget } = useBudget();
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
@@ -81,7 +81,7 @@ export default function Settings() {
       }
       // Inject the user's active currency symbol into every row so the
       // "Moneda" column is filled regardless of the merchant's local format.
-      const moneda = getCurrencySymbol(lang);
+      const moneda = currency;
       const enriched = rows.map((g) => ({ ...g, moneda }));
       await exportExpensesCsv(enriched);
     } catch (e) {
@@ -117,7 +117,7 @@ export default function Settings() {
           <ActivityIndicator color="#8B5CF6" style={{ marginTop: 24 }} />
         ) : (
           <View style={styles.inputWrap}>
-            <Text style={styles.currency}>{getCurrencySymbol(lang)}</Text>
+            <Text style={styles.currency}>{getCurrencySymbol(currency)}</Text>
             <TextInput
               testID="budget-input"
               value={budget}

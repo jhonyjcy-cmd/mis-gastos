@@ -9,12 +9,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  SUPPORTED_LANGS,
-  LANG_LABEL,
-  useI18n,
-  type Lang,
-} from "@/src/i18n";
+import { useI18n } from "@/src/i18n";
+import { REGIONS, type Region } from "@/src/utils/currency";
 import FlagIcon from "@/src/components/FlagIcon";
 
 type Props = {
@@ -22,12 +18,17 @@ type Props = {
   onClose: () => void;
 };
 
+/**
+ * Country + currency picker. Each row picks a UI language AND a display
+ * currency in a single tap (e.g. "Colombia" → es UI + COP $, "México" →
+ * es UI + MXN $, "España" → es UI + EUR €).
+ */
 export default function LanguagePicker({ visible, onClose }: Props) {
-  const { lang, setLang, t } = useI18n();
+  const { region, setRegion, t } = useI18n();
   const insets = useSafeAreaInsets();
 
-  const onSelect = (l: Lang) => {
-    setLang(l);
+  const onSelect = (r: Region) => {
+    setRegion(r.id);
     onClose();
   };
 
@@ -56,22 +57,29 @@ export default function LanguagePicker({ visible, onClose }: Props) {
           </View>
 
           <FlatList
-            data={SUPPORTED_LANGS}
-            keyExtractor={(l) => l}
+            data={REGIONS}
+            keyExtractor={(r) => r.id}
             renderItem={({ item }) => {
-              const info = LANG_LABEL[item];
-              const active = item === lang;
+              const active = item.id === region.id;
               return (
                 <TouchableOpacity
-                  testID={`lang-option-${item}`}
+                  testID={`region-option-${item.id}`}
                   onPress={() => onSelect(item)}
                   activeOpacity={0.7}
                   style={[styles.row, active && styles.rowActive]}
                 >
-                  <FlagIcon code={item} size={32} />
-                  <Text style={[styles.name, active && styles.nameActive]}>
-                    {info.native}
-                  </Text>
+                  <FlagIcon code={item.flagCode} size={32} />
+                  <View style={styles.labelCol}>
+                    <Text
+                      style={[styles.name, active && styles.nameActive]}
+                      numberOfLines={1}
+                    >
+                      {item.native}
+                    </Text>
+                    <Text style={styles.ccyLine}>
+                      {item.currency} · {item.langCode.toUpperCase()}
+                    </Text>
+                  </View>
                   {active ? (
                     <Ionicons
                       name="checkmark-circle"
@@ -79,7 +87,7 @@ export default function LanguagePicker({ visible, onClose }: Props) {
                       color="#8B5CF6"
                     />
                   ) : (
-                    <Text style={styles.code}>{item.toUpperCase()}</Text>
+                    <Text style={styles.code}>{item.id.toUpperCase()}</Text>
                   )}
                 </TouchableOpacity>
               );
@@ -106,7 +114,7 @@ const styles = StyleSheet.create({
     borderTopColor: "#27272A",
     paddingHorizontal: 20,
     paddingTop: 10,
-    maxHeight: "75%",
+    maxHeight: "85%",
   },
   handle: {
     alignSelf: "center",
@@ -126,21 +134,29 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: 14,
+    gap: 12,
   },
   rowActive: {
     backgroundColor: "rgba(139,92,246,0.12)",
     borderWidth: 1,
     borderColor: "rgba(139,92,246,0.45)",
   },
-  flag: { fontSize: 24, marginRight: 14 },
-  name: { color: "#E4E4E7", fontSize: 16, flex: 1, fontWeight: "500" },
+  labelCol: { flex: 1 },
+  name: { color: "#E4E4E7", fontSize: 16, fontWeight: "500" },
   nameActive: { color: "#FFFFFF", fontWeight: "700" },
+  ccyLine: {
+    color: "#71717A",
+    fontSize: 11,
+    marginTop: 2,
+    letterSpacing: 0.8,
+    fontWeight: "600",
+  },
   code: {
     color: "#52525B",
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1,
   },

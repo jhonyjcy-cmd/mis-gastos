@@ -81,7 +81,7 @@ function progressColors(pct: number): [string, string] {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, catLabel } = useI18n();
+  const { t, lang, catLabel, currency } = useI18n();
   const { budget: monthlyBudget, refresh: refreshBudget } = useBudget();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -373,11 +373,17 @@ export default function Dashboard() {
             testID="budget-spent"
             numberOfLines={1}
             adjustsFontSizeToFit
+            minimumFontScale={0.4}
           >
-            {formatIntegerMoney(spent, lang)}
+            {formatIntegerMoney(spent, lang, currency)}
           </Text>
-          <Text style={styles.budgetLimit} numberOfLines={1}>
-            / {formatIntegerMoney(monthlyBudget, lang)}
+          <Text
+            style={styles.budgetLimit}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+          >
+            {" "}/ {formatIntegerMoney(monthlyBudget, lang, currency)}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -390,11 +396,17 @@ export default function Dashboard() {
         </View>
         <View style={styles.budgetFooter}>
           <Text style={[styles.pctText, { color: c1 }]}>{pct.toFixed(0)}%</Text>
-          <Text style={styles.remainingText}>
+          <Text
+            style={styles.remainingText}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
             {summary
               ? `${t.remaining}: ${formatIntegerMoney(
                   Math.max(monthlyBudget - spent, 0),
-                  lang
+                  lang,
+                  currency
                 )}`
               : ""}
           </Text>
@@ -473,7 +485,7 @@ export default function Dashboard() {
                 </Text>
               </View>
               <Text style={styles.gastoAmount} numberOfLines={1}>
-                {formatMoney(item.monto, lang)}
+                {formatMoney(item.monto, lang, currency)}
               </Text>
               <TouchableOpacity
                 testID={`delete-${item.created_at}`}

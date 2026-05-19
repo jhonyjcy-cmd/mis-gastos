@@ -19,7 +19,7 @@ const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 export default function Processing() {
   const router = useRouter();
   const params = useLocalSearchParams<{ image?: string }>();
-  const { t, lang, catLabel } = useI18n();
+  const { t, lang, catLabel, currency } = useI18n();
   const [stage, setStage] = useState<"loading" | "success" | "error">(
     "loading"
   );
@@ -153,7 +153,7 @@ export default function Processing() {
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{t.amount}</Text>
             <Text style={[styles.resultValue, { color: "#39FF14" }]}>
-              {formatMoney(result.monto, lang)}
+              {formatMoney(result.monto, lang, currency)}
             </Text>
           </View>
         </View>

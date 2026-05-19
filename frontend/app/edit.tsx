@@ -119,7 +119,7 @@ function toCanonicalCategory(value: string | undefined): string {
 export default function EditGasto() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, catLabel } = useI18n();
+  const { t, lang, catLabel, currency } = useI18n();
   const params = useLocalSearchParams<{
     created_at: string;
     comercio?: string;
@@ -218,7 +218,7 @@ export default function EditGasto() {
 
         <Text style={[styles.label, { marginTop: 22 }]}>{t.amountLabel}</Text>
         <View style={styles.amountWrap}>
-          <Text style={styles.currency}>{getCurrencySymbol(lang)}</Text>
+          <Text style={styles.currency}>{getCurrencySymbol(currency)}</Text>
           <TextInput
             testID="edit-monto"
             value={monto}

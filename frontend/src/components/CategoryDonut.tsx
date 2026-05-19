@@ -25,7 +25,7 @@ const COLORS = [
 ];
 
 export default function CategoryDonut({ data, title }: Props) {
-  const { lang, catLabel } = useI18n();
+  const { lang, catLabel, currency } = useI18n();
 
   const { totals, total } = useMemo(() => {
     const map = new Map<string, number>();
@@ -129,7 +129,7 @@ export default function CategoryDonut({ data, title }: Props) {
           ) : null}
         </View>
       </View>
-      <Text style={styles.totalLabel}>{formatMoney(total, lang)}</Text>
+      <Text style={styles.totalLabel}>{formatMoney(total, lang, currency)}</Text>
     </View>
   );
 }

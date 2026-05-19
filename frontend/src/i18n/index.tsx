@@ -9,6 +9,12 @@ import {
 } from "react";
 import * as Localization from "expo-localization";
 import { storage } from "@/src/utils/storage";
+import {
+  REGIONS,
+  DEFAULT_REGION_ID,
+  regionById,
+  type Region,
+} from "@/src/utils/currency";
 
 export type Lang =
   | "es"
@@ -980,10 +986,16 @@ type Ctx = {
   t: Pack;
   setLang: (l: Lang) => void;
   catLabel: (c: string) => string;
+  /** Active region (country + currency + UI language). */
+  region: Region;
+  /** ISO-4217 code derived from the active region. */
+  currency: string;
+  setRegion: (id: string) => void;
 };
 
 const I18nContext = createContext<Ctx | null>(null);
 const STORAGE_KEY = "app_lang_v2";
+const REGION_STORAGE_KEY = "app_region_v1";
 
 function detectDeviceLang(): Lang {
   // App default is English. The user can still change it manually from the
@@ -993,28 +1005,53 @@ function detectDeviceLang(): Lang {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en");
+  const [regionId, setRegionIdState] = useState<string>(DEFAULT_REGION_ID);
 
   useEffect(() => {
     (async () => {
-      const saved = await storage.getItem<string>(STORAGE_KEY, "");
-      if ((SUPPORTED_LANGS as string[]).includes(saved as string)) {
-        setLangState(saved as Lang);
-      } else {
-        // No saved preference → default to English. Persist so the same
-        // language is restored next launch (until the user changes it).
-        setLangState("en");
-        storage.setItem(STORAGE_KEY, "en");
+      // Migration: try the new region key first, fall back to old lang key.
+      const savedRegion = await storage.getItem<string>(REGION_STORAGE_KEY, "");
+      if (savedRegion && REGIONS.some((r) => r.id === savedRegion)) {
+        setRegionIdState(savedRegion as string);
+        return;
       }
+      const savedLang = await storage.getItem<string>(STORAGE_KEY, "");
+      if (savedLang) {
+        // Try to map old "en"/"es"/… single-lang preference to the FIRST
+        // region that uses that language. The user can fine-tune later via
+        // the new country picker.
+        const r = REGIONS.find((x) => x.langCode === savedLang);
+        if (r) {
+          setRegionIdState(r.id);
+          storage.setItem(REGION_STORAGE_KEY, r.id);
+          return;
+        }
+      }
+      // No saved preference → default region. Persist so the same is
+      // restored next launch (until the user changes it).
+      setRegionIdState(DEFAULT_REGION_ID);
+      storage.setItem(REGION_STORAGE_KEY, DEFAULT_REGION_ID);
     })();
   }, []);
 
-  const setLang = useCallback((l: Lang) => {
-    setLangState(l);
-    storage.setItem(STORAGE_KEY, l);
+  const setRegion = useCallback((id: string) => {
+    setRegionIdState(id);
+    storage.setItem(REGION_STORAGE_KEY, id);
   }, []);
 
+  // Back-compat shim: setLang(lang) picks the first region matching that
+  // language so older call sites keep working.
+  const setLang = useCallback(
+    (l: Lang) => {
+      const r = REGIONS.find((x) => x.langCode === l);
+      if (r) setRegion(r.id);
+    },
+    [setRegion]
+  );
+
   const value = useMemo<Ctx>(() => {
+    const region = regionById(regionId);
+    const lang = region.langCode as Lang;
     const t = PACKS[lang];
     const catMap = CAT[lang] || CAT.en;
     return {
@@ -1022,8 +1059,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       t,
       setLang,
       catLabel: (c: string) => catMap[c] ?? c,
+      region,
+      currency: region.currency,
+      setRegion,
     };
-  }, [lang, setLang]);
+  }, [regionId, setLang, setRegion]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
@@ -1031,12 +1071,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 export function useI18n(): Ctx {
   const ctx = useContext(I18nContext);
   if (!ctx) {
-    const t = PACKS.en;
+    const region = regionById(DEFAULT_REGION_ID);
+    const t = PACKS[region.langCode as Lang];
     return {
-      lang: "en",
+      lang: region.langCode as Lang,
       t,
       setLang: () => {},
       catLabel: (c: string) => CAT.en[c] ?? c,
+      region,
+      currency: region.currency,
+      setRegion: () => {},
     };
   }
   return ctx;

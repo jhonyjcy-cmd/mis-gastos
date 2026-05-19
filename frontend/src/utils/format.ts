@@ -1,5 +1,5 @@
 import type { Lang } from "@/src/i18n";
-import { convertFromBase, symbolForLang } from "@/src/utils/currency";
+import { convertFromBase, symbolForCcy, resolveCurrency } from "@/src/utils/currency";
 
 // BCP-47 locales used for Intl.NumberFormat per app language.
 const LOCALE_MAP: Record<string, string> = {
@@ -15,11 +15,11 @@ const LOCALE_MAP: Record<string, string> = {
   ru: "ru-RU",
 };
 
-/** Currency symbol shown next to amounts — derived from the active currency
- *  (which is itself derived from the language). The picker on the dashboard
- *  flips the language, which flips the currency, which flips this symbol. */
-export function getCurrencySymbol(lang: Lang | string): string {
-  return symbolForLang(lang as string);
+/** Currency symbol shown next to amounts. Prefer passing an explicit
+ *  ISO-4217 code; the second form (a UI language string) is kept for
+ *  back-compat with older call sites. */
+export function getCurrencySymbol(langOrCcy: Lang | string): string {
+  return symbolForCcy(resolveCurrency(langOrCcy as string));
 }
 
 export function getLocaleFor(lang: Lang | string): string {
@@ -28,9 +28,6 @@ export function getLocaleFor(lang: Lang | string): string {
 
 /**
  * Format a number with locale-aware thousands separators and 2 decimals.
- *  - es / de / it / pt:  47.400,00
- *  - en / ja / zh / ko:  47,400.00
- *  - fr / ru:            47 400,00 (with thin / NBSP space)
  */
 export function formatNumber(value: number, lang: Lang | string): string {
   const n = Number.isFinite(value) ? value : 0;
@@ -40,25 +37,31 @@ export function formatNumber(value: number, lang: Lang | string): string {
       maximumFractionDigits: 2,
     }).format(n);
   } catch {
-    // Fallback for engines without full Intl support
     return n.toFixed(2);
   }
 }
 
 /**
- * Format an amount as money with the locale-aware currency SYMBOL and
- * locale-aware thousand / decimal separators. The input `value` is always
- * in BASE currency (COP); we convert it to the active display currency
- * before formatting.
+ * Format a COP amount as money using the active CURRENCY for symbol &
+ * conversion, and the active LANGUAGE for thousand / decimal separators.
  *
- *   en (USD) → "$11.29"        (was 47,400 COP)
- *   es (COP) → "$47.400,00"
- *   fr (EUR) → "€10,53"
- *   ja (JPY) → "¥1,693"
+ * - `lang` is mandatory (drives separators / locale).
+ * - `currency` is optional; when omitted we fall back to a currency
+ *   inferred from the language (legacy single-currency-per-language path).
+ *
+ *   formatMoney(47400, "es", "COP") → "$47.400,00"
+ *   formatMoney(47400, "es", "MXN") → "$193,47"
+ *   formatMoney(47400, "es", "EUR") → "€10,53"
+ *   formatMoney(47400, "en", "USD") → "$11.29"
  */
-export function formatMoney(valueCop: number, lang: Lang | string): string {
-  const converted = convertFromBase(valueCop, lang as string);
-  return `${getCurrencySymbol(lang)}${formatNumber(converted, lang)}`;
+export function formatMoney(
+  valueCop: number,
+  lang: Lang | string,
+  currency?: string
+): string {
+  const ccy = currency || resolveCurrency(lang as string);
+  const converted = convertFromBase(valueCop, ccy);
+  return `${symbolForCcy(ccy)}${formatNumber(converted, lang)}`;
 }
 
 /**
