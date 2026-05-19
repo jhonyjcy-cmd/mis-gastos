@@ -330,9 +330,18 @@ export default function Dashboard() {
   return (
     <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <View style={{ flex: 1, marginRight: 12 }}>
-          <Text style={styles.greeting}>{t.greeting} 👋</Text>
-          <Text style={styles.title} numberOfLines={1}>
+        <View style={styles.headerTextCol}>
+          <Text style={styles.greeting} numberOfLines={1}>
+            {t.greeting} 👋
+          </Text>
+          {/* Title is allowed to wrap to two lines so long localised
+              names ("Meine Ausgaben", "Мои Расходы", "Letzte Ausgaben")
+              never collide with the action buttons on narrow phones.
+              We don't use `adjustsFontSizeToFit` here because it is a
+              native-only prop and silently degrades on React Native Web,
+              which previously made the title display as "My Exp..." in
+              the preview. */}
+          <Text style={styles.title} numberOfLines={2}>
             {t.appTitle}
           </Text>
         </View>
@@ -554,7 +563,19 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   greeting: { color: "#71717A", fontSize: 14, letterSpacing: 0.5 },
-  title: { color: "#FFFFFF", fontSize: 28, fontWeight: "700", marginTop: 2 },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  headerTextCol: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    marginRight: 10,
+  },
   settingsBtn: {
     width: 44,
     height: 44,
@@ -575,7 +596,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  headerActions: { flexDirection: "row", gap: 10, alignItems: "center" },
+  headerActions: { flexDirection: "row", gap: 8, alignItems: "center", flexShrink: 0 },
   langBtn: {
     flexDirection: "row",
     alignItems: "center",
