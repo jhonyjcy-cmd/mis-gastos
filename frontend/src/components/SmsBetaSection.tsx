@@ -45,6 +45,21 @@ const FALLBACK = {
     empty: "Paste a message first.",
     note: "iOS forbids reading real SMS. This version is for demos.",
   },
+  ar: {
+    title: "محلل إشعارات البنك",
+    badge: "بيتا",
+    subtitle:
+      "الصق رسالة SMS أو إشعار بنكي وسيقوم الذكاء الاصطناعي بتسجيل المصروف تلقائيًا.",
+    placeholder:
+      "مثال: ENBD شراء بقيمة ٤٥.٣٠ درهم في كارفور ١٥/٠٥ ١٩:٤٨",
+    parseBtn: "تحليل الرسالة",
+    simLabel: "وضع المحاكاة",
+    simHelp: "ينشئ معاملة تجريبية كل ٤٥ ثانية.",
+    parsed: "تم رصد المصروف وتسجيله",
+    parseError: "تعذر تحليل الرسالة.",
+    empty: "الصق الرسالة أولاً.",
+    note: "نظام iOS لا يسمح بقراءة SMS حقيقية. هذه النسخة للعرض التوضيحي.",
+  },
 };
 
 const SAMPLE_SMS = [
@@ -57,7 +72,9 @@ const SAMPLE_SMS = [
 ];
 
 function tt(lang: string) {
-  return lang === "es" ? FALLBACK.es : FALLBACK.en;
+  if (lang === "es") return FALLBACK.es;
+  if (lang === "ar") return FALLBACK.ar;
+  return FALLBACK.en;
 }
 
 type Props = {

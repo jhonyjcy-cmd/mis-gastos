@@ -40,10 +40,20 @@ const FALLBACK = {
     refresh: "Refresh",
     badge: "BETA",
   },
+  ar: {
+    title: "نصيحة الذكاء الاصطناعي",
+    thinking: "جاري تحليل وتيرة إنفاقك...",
+    empty:
+      "سجل بعض المصاريف هذا الشهر حتى يقدم لك الذكاء الاصطناعي نصائح مخصصة.",
+    refresh: "تحديث",
+    badge: "بيتا",
+  },
 };
 
 function tt(lang: string) {
-  return lang === "es" ? FALLBACK.es : FALLBACK.en;
+  if (lang === "es") return FALLBACK.es;
+  if (lang === "ar") return FALLBACK.ar;
+  return FALLBACK.en;
 }
 
 type Props = {

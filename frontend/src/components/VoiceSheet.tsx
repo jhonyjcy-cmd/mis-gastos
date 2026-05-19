@@ -55,10 +55,27 @@ const FALLBACK = {
     saveError: "Could not save the expense.",
     empty: "Type or dictate your expense first.",
   },
+  ar: {
+    title: "إضافة بالصوت أو النص",
+    hint: "اضغط على ميكروفون لوحة المفاتيح للإملاء، أو اكتب المصروف.",
+    placeholder: "مثال: غداء في صب واي بـ ٤٥ درهم",
+    sendBtn: "حفظ المصروف",
+    samples: [
+      "قهوة في ستاربكس ١٥",
+      "أوبر إلى المطار ٧٥",
+      "تسوق في كارفور ٢٤٠",
+    ],
+    samplesTitle: "أمثلة سريعة:",
+    saved: "تم حفظ المصروف",
+    saveError: "تعذر حفظ المصروف.",
+    empty: "اكتب أو أمل المصروف أولاً.",
+  },
 };
 
 function tt(lang: string) {
-  return lang === "es" ? FALLBACK.es : FALLBACK.en;
+  if (lang === "es") return FALLBACK.es;
+  if (lang === "ar") return FALLBACK.ar;
+  return FALLBACK.en;
 }
 
 export default function VoiceSheet({ visible, onClose, onSaved }: Props) {
