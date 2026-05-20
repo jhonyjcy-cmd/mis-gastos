@@ -332,6 +332,71 @@ LANG_FULL_NAME = {
     "ko": "Korean", "ru": "Russian", "ar": "Arabic",
 }
 
+# ---------- Validation helpers ----------
+# Union of every category string we know (across all 11 languages). Built
+# once at import time so request-handlers can call `c in ALL_CATEGORIES`
+# in O(1). Used by both manual + AI flows so we never persist a row with
+# an exotic category that the dashboard donut can't render.
+ALL_CATEGORIES: set[str] = {c for cats in CATEGORIES_BY_LANG.values() for c in cats}
+
+# Upper guard for monto. Anything past 1 000 000 000 in any currency is
+# almost certainly an LLM hallucination (5-digit dot vs comma confusion)
+# or a fat-fingered manual entry. We reject these at the API boundary so
+# they never land in Supabase and skew the global summary.
+MAX_MONTO_VALUE: float = 1_000_000_000.0
+
+# Acceptable date window for any persisted expense. Anything outside is
+# rejected (manual flow) or clamped to "today" with date_found=False
+# (AI flows) so we never persist 1899-12-30 or 3027-01-01 garbage.
+MIN_FECHA: str = "2000-01-01"
+# We allow up to +2 days into the future to give users in UTC-12 / UTC+14
+# timezones some slack around midnight — beyond that something's wrong.
+MAX_FECHA_OFFSET_DAYS: int = 2
+
+
+def _is_valid_fecha(s: str) -> bool:
+    """True iff `s` is YYYY-MM-DD, calendar-real, AND within
+    [MIN_FECHA, today + MAX_FECHA_OFFSET_DAYS]. Defensive — used to
+    reject impossible AI/user dates before they touch the database."""
+    if not s or not isinstance(s, str):
+        return False
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+        return False
+    try:
+        d = datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        # e.g. "2026-02-31" matches the regex but raises here.
+        return False
+    try:
+        min_d = datetime.strptime(MIN_FECHA, "%Y-%m-%d").date()
+    except ValueError:
+        min_d = d
+    today = datetime.now(timezone.utc).date()
+    max_d = today.fromordinal(today.toordinal() + MAX_FECHA_OFFSET_DAYS)
+    return min_d <= d <= max_d
+
+
+def _normalize_category(c: str | None, lang: str | None = "es") -> str:
+    """Map an arbitrary categoria string onto a canonical value.
+
+    1. If it's already a known category (case-insensitive across all
+       languages), return it as-is to preserve the original locale.
+    2. Otherwise, return the user's language-appropriate "Others"
+       fallback so the donut chart and category filters still work."""
+    if c and isinstance(c, str):
+        stripped = c.strip()
+        if stripped in ALL_CATEGORIES:
+            return stripped
+        # Case-insensitive match (defensive — model occasionally
+        # lowercases "comida").
+        low = stripped.lower()
+        for known in ALL_CATEGORIES:
+            if known.lower() == low:
+                return known
+    lang_key = (lang or "es").lower()
+    fallback_list = CATEGORIES_BY_LANG.get(lang_key, CATEGORIES_BY_LANG["es"])
+    return fallback_list[-1]  # "Others" / "Otros" / …
+
 
 def build_system_prompt(lang: str) -> str:
     lang = (lang or "es").lower()
@@ -614,9 +679,23 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
     detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
 
     monto = _normalize_monto(data.get("monto", 0), currency_hint=detected_ccy)
+    # P1 guard: an LLM hallucination ("monto": 9.9e15) would otherwise
+    # poison the dashboard summary forever. Clamp to a sensible ceiling
+    # and log the rescue so we can investigate later.
+    if monto > MAX_MONTO_VALUE:
+        logger.warning(
+            "extract_receipt_data clamped monto %s → %s (ceiling)",
+            monto, MAX_MONTO_VALUE,
+        )
+        monto = MAX_MONTO_VALUE
+    if monto < 0:
+        monto = 0.0
 
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
-    categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
+    raw_cat = str(data.get("categoria", fallback_other)).strip() or fallback_other
+    # Clamp the LLM-emitted category onto the canonical enum so an
+    # exotic value ("Snacks") doesn't leak into the donut chart.
+    categoria = _normalize_category(raw_cat, lang)
     # The model is now instructed to return the issuance date under the key
     # `fecha_emision_original`. We still accept legacy "fecha" responses for
     # backwards compatibility with older prompt versions.
@@ -626,7 +705,14 @@ async def extract_receipt_data(image_base64: str, lang: str = "es") -> dict:
         or ""
     ).strip()
     date_found = bool(data.get("date_found", True))
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+    # P1: full date sanity (regex + calendar + window). Anything outside
+    # collapses to today, with date_found=False so the UI can flag it.
+    if not _is_valid_fecha(fecha):
+        if fecha:
+            logger.warning(
+                "extract_receipt_data rejected fecha=%r — falling back to today",
+                fecha,
+            )
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         date_found = False
 
@@ -724,14 +810,33 @@ async def update_gasto(payload: UpdateGastoRequest):
         raise HTTPException(status_code=400, detail="created_at requerido")
     patch: dict = {}
     if payload.monto is not None:
-        patch["monto"] = float(payload.monto)
+        # P1: enforce non-negative + bounded upper limit so a hallucinated
+        # AI value or a copy-paste mistake can't dump a 1e15 row into the
+        # ledger (which then poisons every summary that follows).
+        m = float(payload.monto)
+        if m < 0:
+            raise HTTPException(status_code=400, detail="monto debe ser >= 0")
+        if m > MAX_MONTO_VALUE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"monto excede el máximo permitido ({MAX_MONTO_VALUE:.0f})",
+            )
+        patch["monto"] = m
     if payload.comercio is not None:
         patch["comercio"] = str(payload.comercio).strip()
     if payload.categoria is not None:
-        patch["categoria"] = str(payload.categoria).strip()
+        # P1: clamp categoria to the canonical enum. If the client posts
+        # a garbage string ("foo") we fall back to the user's "Others"
+        # value rather than rejecting the whole PATCH — keeps the edit
+        # screen forgiving while still preventing freeform categories
+        # from leaking into the database.
+        patch["categoria"] = _normalize_category(payload.categoria, "es")
     if payload.fecha is not None:
-        if not re.match(r"^\d{4}-\d{2}-\d{2}$", payload.fecha):
-            raise HTTPException(status_code=400, detail="fecha debe ser YYYY-MM-DD")
+        if not _is_valid_fecha(payload.fecha):
+            raise HTTPException(
+                status_code=400,
+                detail="fecha inválida: debe ser YYYY-MM-DD y estar dentro de un rango razonable",
+            )
         patch["fecha"] = payload.fecha
     if not patch:
         raise HTTPException(status_code=400, detail="Nada que actualizar")
@@ -751,6 +856,11 @@ async def get_budget():
 async def set_budget(payload: BudgetUpdate):
     if payload.monthly_budget < 0:
         raise HTTPException(status_code=400, detail="El presupuesto debe ser positivo")
+    if payload.monthly_budget > MAX_MONTO_VALUE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El presupuesto excede el máximo permitido ({MAX_MONTO_VALUE:.0f})",
+        )
     await db.settings.update_one(
         {"_id": "budget"},
         {"$set": {"monthly_budget": float(payload.monthly_budget)}},
@@ -865,13 +975,28 @@ async def extract_from_text(text: str, lang: str = "es", mode: str = "text") -> 
     raw_ccy = str(data.get("currency") or "").strip().upper()
     detected_ccy = raw_ccy if re.match(r"^[A-Z]{3}$", raw_ccy) else ""
     monto = _normalize_monto(data.get("monto", 0), currency_hint=detected_ccy)
+    # P1 guard: clamp absurd amounts coming out of the voice/SMS LLM.
+    if monto > MAX_MONTO_VALUE:
+        logger.warning(
+            "extract_from_text(%s) clamped monto %s → %s (ceiling)",
+            mode, monto, MAX_MONTO_VALUE,
+        )
+        monto = MAX_MONTO_VALUE
+    if monto < 0:
+        monto = 0.0
     cats = CATEGORIES_BY_LANG.get(lang.lower() if lang else "es", CATEGORIES_BY_LANG["es"])
     fallback_other = cats[-1]
     comercio = str(data.get("comercio", "Unknown")).strip() or "Unknown"
-    categoria = str(data.get("categoria", fallback_other)).strip() or fallback_other
+    raw_cat = str(data.get("categoria", fallback_other)).strip() or fallback_other
+    categoria = _normalize_category(raw_cat, lang)
     fecha = str(data.get("fecha") or "").strip()
-    date_found = bool(fecha and re.match(r"^\d{4}-\d{2}-\d{2}$", fecha))
+    date_found = _is_valid_fecha(fecha)
     if not date_found:
+        if fecha:
+            logger.warning(
+                "extract_from_text(%s) rejected fecha=%r — falling back to today",
+                mode, fecha,
+            )
         fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return {
         "monto": monto,
@@ -1132,14 +1257,26 @@ async def create_manual_gasto(payload: ManualGastoCreate):
     """Manual expense creation path (no AI). Used by the Add screen."""
     if payload.monto < 0:
         raise HTTPException(status_code=400, detail="monto debe ser >= 0")
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", payload.fecha):
-        raise HTTPException(status_code=400, detail="fecha debe ser YYYY-MM-DD")
+    if payload.monto > MAX_MONTO_VALUE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"monto excede el máximo permitido ({MAX_MONTO_VALUE:.0f})",
+        )
+    if not _is_valid_fecha(payload.fecha):
+        raise HTTPException(
+            status_code=400,
+            detail="fecha inválida: debe ser YYYY-MM-DD y estar dentro de un rango razonable",
+        )
+    # Clamp categoria onto the canonical enum (per-language). A typo
+    # like "comidas" becomes the user's "Others" instead of crashing the
+    # donut chart later on.
+    categoria = _normalize_category(payload.categoria, "es")
     wallet = await _resolve_wallet(payload.wallet_id)
     ccy = (payload.currency or wallet["currency"]).upper()
     row = {
         "monto": float(payload.monto),
         "comercio": payload.comercio.strip() or "Unknown",
-        "categoria": payload.categoria.strip() or "Others",
+        "categoria": categoria,
         "fecha": payload.fecha,
     }
     saved = await supabase_insert_gasto(row)

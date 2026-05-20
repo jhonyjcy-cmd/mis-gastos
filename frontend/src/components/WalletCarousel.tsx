@@ -424,7 +424,7 @@ function WalletCard({
           style={[styles.amountSpent, { color: c1 }]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.4}
+          minimumFontScale={0.55}
           ellipsizeMode="clip"
         >
           {formatNative(spent, lang, wallet.currency)}
@@ -433,7 +433,7 @@ function WalletCard({
           style={styles.amountBudget}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.4}
+          minimumFontScale={0.55}
           ellipsizeMode="clip"
         >
           {" "}/ {formatNative(walletBudget, lang, wallet.currency)}
@@ -501,7 +501,7 @@ function ConsolidatedCard({
             style={[styles.amountSpent, { color: c1 }]}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.4}
+            minimumFontScale={0.55}
             ellipsizeMode="clip"
           >
             {formatNative(totalSpent, lang, ccy)}
@@ -510,7 +510,7 @@ function ConsolidatedCard({
             style={styles.amountBudget}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.4}
+            minimumFontScale={0.55}
             ellipsizeMode="clip"
           >
             {" "}/ {formatNative(budgetInCcy, lang, ccy)}
@@ -625,12 +625,13 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   amountSpent: {
-    // 22 (was 34) is small enough that a 12-character "$2,000,000.00"
-    // string still fits next to the budget text on a 360 px-wide screen
-    // without ever needing to truncate. We also shrink down to 40 % via
-    // adjustsFontSizeToFit if a longer currency (e.g. RUB shown in COP-
-    // converted equivalents) ever overflows the box.
-    fontSize: 22,
+    // 20 (was 22/34) keeps the longest realistic string —
+    // "$2,000,000.00" / "$2.000.000,00" — side-by-side with the budget
+    // text on a 360 px-wide phone WITHOUT ellipsis. adjustsFontSizeToFit
+    // with a generous minimumFontScale (0.55) handles even larger COP
+    // figures gracefully — it shrinks the visible glyphs in-place
+    // instead of replacing the tail with "…".
+    fontSize: 20,
     fontWeight: "800",
     letterSpacing: -0.3,
     flexShrink: 1,
@@ -639,7 +640,7 @@ const styles = StyleSheet.create({
   },
   amountBudget: {
     color: "#52525B",
-    fontSize: 13,
+    fontSize: 12,
     marginLeft: 6,
     marginBottom: 2,
     flexShrink: 1,

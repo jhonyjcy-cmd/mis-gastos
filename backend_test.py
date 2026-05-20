@@ -1,486 +1,303 @@
-"""Backend tests for the wallets/multi-currency feature.
-
-Run: python /app/backend_test.py
-Only tests against the public ingress URL from EXPO_PUBLIC_BACKEND_URL.
 """
-
+Backend tests for P1 input validations on Mis Gastos API.
+See review_request in test_result.md for full spec.
+"""
 import json
 import os
 import sys
-import re
-import time
-from typing import Any
+from datetime import datetime, timedelta, timezone
 
-import httpx
+import requests
+
+ENV_PATH = "/app/frontend/.env"
+BASE = None
+with open(ENV_PATH) as f:
+    for line in f:
+        if line.startswith("EXPO_PUBLIC_BACKEND_URL"):
+            BASE = line.split("=", 1)[1].strip().strip('"')
+            break
+
+if not BASE:
+    print("FATAL: EXPO_PUBLIC_BACKEND_URL not found in /app/frontend/.env")
+    sys.exit(2)
+
+API = f"{BASE}/api"
+TIMEOUT = 60
+print(f"Using API base: {API}\n")
+
+today = datetime.now(timezone.utc).date()
+TODAY_ISO = today.isoformat()
+FUTURE_TOO_FAR = (today + timedelta(days=10)).isoformat()
+
+results = []
+created_ids = []
+original_budget = None
 
 
-def _read_backend_url() -> str:
-    env_path = "/app/frontend/.env"
-    with open(env_path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("EXPO_PUBLIC_BACKEND_URL="):
-                return line.split("=", 1)[1].strip().strip('"')
-    raise RuntimeError("EXPO_PUBLIC_BACKEND_URL not found in /app/frontend/.env")
-
-
-BASE = _read_backend_url().rstrip("/") + "/api"
-print(f"[setup] Backend base URL: {BASE}\n")
-
-results = []  # list of (name, ok, detail)
-
-
-def record(name: str, ok: bool, detail: str = "") -> None:
-    status = "PASS" if ok else "FAIL"
-    print(f"  [{status}] {name}: {detail}")
-    results.append((name, ok, detail))
-
-
-def jdump(o: Any) -> str:
+def excerpt(body, n=300):
     try:
-        return json.dumps(o, ensure_ascii=False)[:500]
+        return json.dumps(body)[:n]
     except Exception:
-        return str(o)[:500]
+        return str(body)[:n]
 
 
-def http_get(path: str, **kw) -> httpx.Response:
-    return httpx.get(BASE + path, timeout=60.0, **kw)
+def record(name, passed, status, body):
+    flag = "PASS" if passed else "FAIL"
+    print(f"[{flag}] {name} -- HTTP {status} -- {excerpt(body)}")
+    results.append((name, passed, status, body))
 
 
-def http_post(path: str, json_body=None, **kw) -> httpx.Response:
-    return httpx.post(BASE + path, json=json_body, timeout=60.0, **kw)
-
-
-def http_patch(path: str, json_body=None, **kw) -> httpx.Response:
-    return httpx.patch(BASE + path, json=json_body, timeout=60.0, **kw)
-
-
-def http_delete(path: str, **kw) -> httpx.Response:
-    return httpx.delete(BASE + path, timeout=60.0, **kw)
-
-
-# =====================================================================
-# 1. GET /api/wallets — schema + default invariants
-# =====================================================================
-print("\n===== 1) GET /api/wallets — initial state =====")
-default_wallet_id = None
-default_wallet_currency = None
-try:
-    r = http_get("/wallets")
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert isinstance(body, dict) and "wallets" in body, f"missing 'wallets' key: {jdump(body)}"
-    wallets = body["wallets"]
-    assert isinstance(wallets, list) and len(wallets) >= 1, f"expected >=1 wallets"
-    required = {"id", "name", "currency", "color", "icon", "is_default", "created_at", "spent_month", "transactions"}
-    for w in wallets:
-        missing = required - set(w.keys())
-        assert not missing, f"wallet missing keys {missing}: {jdump(w)}"
-        assert isinstance(w["id"], str) and len(w["id"]) >= 8, f"bad id: {w['id']}"
-        assert w["currency"].isupper(), f"currency not upper: {w['currency']}"
-        assert isinstance(w["is_default"], bool), f"is_default not bool"
-        assert isinstance(w["transactions"], int), f"transactions not int"
-        assert isinstance(w["spent_month"], (int, float)), f"spent_month not number"
-    defaults = [w for w in wallets if w["is_default"]]
-    assert len(defaults) == 1, f"expected exactly 1 default, got {len(defaults)}"
-    default_wallet_id = defaults[0]["id"]
-    default_wallet_currency = defaults[0]["currency"]
-    record("GET /api/wallets schema + 1 default", True,
-           f"{len(wallets)} wallets, default={defaults[0]['name']} id={default_wallet_id} ccy={default_wallet_currency}")
-except AssertionError as e:
-    record("GET /api/wallets schema + 1 default", False, str(e))
-except Exception as e:
-    record("GET /api/wallets schema + 1 default", False, f"exception: {e}")
-
-
-# =====================================================================
-# 2. POST /api/wallets — create / validation / duplicate
-# =====================================================================
-print("\n===== 2) POST /api/wallets — create + validate =====")
-created_eur_wallet_id = None
-# 2a. valid create with lowercase currency that should be normalised
-try:
-    pre = http_get("/wallets").json().get("wallets", [])
-    for w in pre:
-        if w["currency"] in ("EUR", "GBP") and not w["is_default"]:
-            httpx.delete(BASE + f"/wallets/{w['id']}", timeout=30.0)
-    r = http_post("/wallets", {"name": "Test Wallet EUR", "currency": "eur"})
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert "wallet" in body, f"missing 'wallet' key: {jdump(body)}"
-    w = body["wallet"]
-    assert w["currency"] == "EUR", f"currency not normalised to EUR: {w['currency']}"
-    assert w["name"] == "Test Wallet EUR", f"name mismatch: {w['name']}"
-    created_eur_wallet_id = w["id"]
-    record("POST /api/wallets valid (lowercase normalised)", True, f"id={created_eur_wallet_id} ccy={w['currency']}")
-except AssertionError as e:
-    record("POST /api/wallets valid (lowercase normalised)", False, str(e))
-except Exception as e:
-    record("POST /api/wallets valid (lowercase normalised)", False, f"exception: {e}")
-
-# 2b. duplicate currency → 409
-try:
-    r = http_post("/wallets", {"name": "Other", "currency": "EUR"})
-    assert r.status_code == 409, f"expected 409, got {r.status_code}: {r.text[:300]}"
-    body = r.json()
-    detail = str(body.get("detail", ""))
-    assert "EUR" in detail.upper() or "moneda" in detail.lower() or "currency" in detail.lower(), \
-        f"detail should mention currency: {detail!r}"
-    record("POST /api/wallets duplicate currency → 409", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("POST /api/wallets duplicate currency → 409", False, str(e))
-except Exception as e:
-    record("POST /api/wallets duplicate currency → 409", False, f"exception: {e}")
-
-# 2c. empty name → 400
-try:
-    r = http_post("/wallets", {"name": "", "currency": "GBP"})
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("POST /api/wallets empty name → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("POST /api/wallets empty name → 400", False, str(e))
-except Exception as e:
-    record("POST /api/wallets empty name → 400", False, f"exception: {e}")
-
-# 2d. invalid currency (too long) → 400
-try:
-    r = http_post("/wallets", {"name": "X", "currency": "TOOLONG"})
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("POST /api/wallets invalid currency length → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("POST /api/wallets invalid currency length → 400", False, str(e))
-except Exception as e:
-    record("POST /api/wallets invalid currency length → 400", False, f"exception: {e}")
-
-
-# =====================================================================
-# 3. PATCH /api/wallets/{id}
-# =====================================================================
-print("\n===== 3) PATCH /api/wallets/{id} =====")
-# 3a. rename
-try:
-    assert created_eur_wallet_id, "need EUR wallet id from previous step"
-    r = http_patch(f"/wallets/{created_eur_wallet_id}", {"name": "Renamed"})
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert body["wallet"]["name"] == "Renamed", f"name not updated: {body}"
-    record("PATCH /api/wallets/{id} rename", True, f"new name={body['wallet']['name']}")
-except AssertionError as e:
-    record("PATCH /api/wallets/{id} rename", False, str(e))
-except Exception as e:
-    record("PATCH /api/wallets/{id} rename", False, f"exception: {e}")
-
-# 3b. set default
-new_default_id = None
-try:
-    assert created_eur_wallet_id, "need EUR wallet id"
-    r = http_patch(f"/wallets/{created_eur_wallet_id}", {"is_default": True})
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert body["wallet"]["is_default"] is True, f"is_default not True: {body}"
-    g = http_get("/wallets").json()["wallets"]
-    defaults = [w for w in g if w["is_default"]]
-    assert len(defaults) == 1, f"expected exactly 1 default, got {len(defaults)}"
-    assert defaults[0]["id"] == created_eur_wallet_id, f"default should be patched one, got {defaults[0]['id']}"
-    new_default_id = defaults[0]["id"]
-    record("PATCH /api/wallets/{id} set_default + invariant", True, f"new default={new_default_id}")
-except AssertionError as e:
-    record("PATCH /api/wallets/{id} set_default + invariant", False, str(e))
-except Exception as e:
-    record("PATCH /api/wallets/{id} set_default + invariant", False, f"exception: {e}")
-
-# Restore original default
-try:
-    if default_wallet_id and new_default_id and new_default_id != default_wallet_id:
-        rr = http_patch(f"/wallets/{default_wallet_id}", {"is_default": True})
-        assert rr.status_code == 200, f"restore default failed: {rr.text[:300]}"
-        print(f"  [restore] default restored to {default_wallet_id}")
-except Exception as e:
-    print(f"  [restore-warn] {e}")
-
-# 3c. empty payload → 400
-try:
-    assert created_eur_wallet_id
-    r = http_patch(f"/wallets/{created_eur_wallet_id}", {})
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("PATCH /api/wallets/{id} empty payload → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("PATCH /api/wallets/{id} empty payload → 400", False, str(e))
-except Exception as e:
-    record("PATCH /api/wallets/{id} empty payload → 400", False, f"exception: {e}")
-
-# 3d. unknown id → 404
-try:
-    r = http_patch("/wallets/does-not-exist", {"name": "Nope"})
-    assert r.status_code == 404, f"expected 404, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("PATCH /api/wallets/{unknown} → 404", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("PATCH /api/wallets/{unknown} → 404", False, str(e))
-except Exception as e:
-    record("PATCH /api/wallets/{unknown} → 404", False, f"exception: {e}")
-
-
-# =====================================================================
-# 4. DELETE /api/wallets/{id}
-# =====================================================================
-print("\n===== 4) DELETE /api/wallets/{id} =====")
-
-# 4a. cannot delete the default → 400
-try:
-    assert default_wallet_id
-    r = http_delete(f"/wallets/{default_wallet_id}")
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("DELETE default wallet → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("DELETE default wallet → 400", False, str(e))
-except Exception as e:
-    record("DELETE default wallet → 400", False, f"exception: {e}")
-
-# 4b. cannot delete a wallet with linked gastos → 409
-linked_wallet_id = None
-linked_gasto_id = None
-try:
-    pre = http_get("/wallets").json().get("wallets", [])
-    for w in pre:
-        if w["currency"] == "JPY" and not w["is_default"]:
-            httpx.delete(BASE + f"/wallets/{w['id']}", timeout=30.0)
-    r = http_post("/wallets", {"name": "Linked Test JPY", "currency": "JPY"})
-    assert r.status_code == 200, f"create JPY wallet failed: {r.text[:300]}"
-    linked_wallet_id = r.json()["wallet"]["id"]
-    g = http_post("/gastos", {
-        "monto": 1500.0, "comercio": "Ramen Test", "categoria": "Comida",
-        "fecha": "2026-05-19", "wallet_id": linked_wallet_id, "currency": "JPY",
-    })
-    assert g.status_code == 200, f"create gasto failed: {g.text[:300]}"
-    saved = g.json()["saved"]
-    linked_gasto_id = saved.get("id")
-    assert linked_gasto_id is not None, f"no id in saved: {saved}"
-    r2 = http_delete(f"/wallets/{linked_wallet_id}")
-    assert r2.status_code == 409, f"expected 409, got {r2.status_code}: {r2.text[:300]}"
-    detail = str(r2.json().get("detail", ""))
-    assert "gasto" in detail.lower(), f"detail should mention gastos: {detail!r}"
-    record("DELETE wallet with linked gastos → 409", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("DELETE wallet with linked gastos → 409", False, str(e))
-except Exception as e:
-    record("DELETE wallet with linked gastos → 409", False, f"exception: {e}")
-
-# Cleanup the linked gasto
-try:
-    if linked_gasto_id is not None:
-        c = http_post("/gastos/delete", {"id": linked_gasto_id})
-        print(f"  [cleanup] deleted gasto id={linked_gasto_id}: {c.json()}")
-except Exception as e:
-    print(f"  [cleanup-warn] could not delete linked gasto: {e}")
-
-# 4c. successful delete of an empty non-default wallet → 200
-try:
-    assert linked_wallet_id, "need linked_wallet_id"
-    r = http_delete(f"/wallets/{linked_wallet_id}")
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert body.get("deleted") == 1, f"expected deleted=1: {body}"
-    record("DELETE empty non-default wallet → 200", True, f"body={body}")
-except AssertionError as e:
-    record("DELETE empty non-default wallet → 200", False, str(e))
-except Exception as e:
-    record("DELETE empty non-default wallet → 200", False, f"exception: {e}")
-
-# 4d. unknown id → 404
-try:
-    r = http_delete("/wallets/totally-unknown-uuid-xyz")
-    assert r.status_code == 404, f"expected 404, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("DELETE unknown wallet → 404", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("DELETE unknown wallet → 404", False, str(e))
-except Exception as e:
-    record("DELETE unknown wallet → 404", False, f"exception: {e}")
-
-
-# =====================================================================
-# 5. POST /api/process-text — wallet association
-# =====================================================================
-print("\n===== 5) POST /api/process-text (wallet association) =====")
-pt_gasto_id = None
-try:
-    assert default_wallet_id
-    payload = {
-        "text": "Almuerzo en Subway 12500",
-        "lang": "es",
-        "wallet_id": default_wallet_id,
-        "currency": "COP",
-    }
-    r = http_post("/process-text", payload)
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    assert body.get("wallet_id") == default_wallet_id, f"top-level wallet_id mismatch: {body.get('wallet_id')}"
-    assert body.get("currency") == "COP", f"top-level currency mismatch: {body.get('currency')}"
-    saved = body.get("saved", {})
-    assert saved.get("wallet_id") == default_wallet_id, f"saved.wallet_id mismatch: {saved.get('wallet_id')}"
-    assert saved.get("currency") == "COP", f"saved.currency mismatch: {saved.get('currency')}"
-    pt_gasto_id = saved.get("id")
-    assert pt_gasto_id is not None, f"saved.id missing: {saved}"
-    record("POST /api/process-text returns wallet_id+currency", True,
-           f"wallet_id={body['wallet_id']} ccy={body['currency']} extracted={body.get('extracted')}")
-except AssertionError as e:
-    record("POST /api/process-text returns wallet_id+currency", False, str(e))
-except Exception as e:
-    record("POST /api/process-text returns wallet_id+currency", False, f"exception: {e}")
-
-try:
-    if pt_gasto_id is not None:
-        c = http_post("/gastos/delete", {"id": pt_gasto_id})
-        print(f"  [cleanup] deleted process-text gasto id={pt_gasto_id}: {c.json()}")
-except Exception as e:
-    print(f"  [cleanup-warn] {e}")
-
-
-# =====================================================================
-# 6. POST /api/gastos — manual create
-# =====================================================================
-print("\n===== 6) POST /api/gastos manual =====")
-manual_id = None
-try:
-    assert default_wallet_id
-    payload = {
-        "monto": 50.0, "comercio": "Test", "categoria": "Comida",
-        "fecha": "2026-05-19", "wallet_id": default_wallet_id, "currency": "COP",
-    }
-    r = http_post("/gastos", payload)
-    assert r.status_code == 200, f"status={r.status_code} body={r.text[:300]}"
-    body = r.json()
-    saved = body.get("saved", {})
-    assert saved.get("monto") in (50.0, 50), f"monto mismatch: {saved.get('monto')}"
-    assert saved.get("wallet_id") == default_wallet_id, f"wallet_id mismatch: {saved.get('wallet_id')}"
-    assert saved.get("currency") == "COP", f"currency mismatch: {saved.get('currency')}"
-    manual_id = saved.get("id")
-    assert manual_id is not None, f"saved.id missing"
-    record("POST /api/gastos valid manual create", True, f"id={manual_id} saved={jdump(saved)}")
-except AssertionError as e:
-    record("POST /api/gastos valid manual create", False, str(e))
-except Exception as e:
-    record("POST /api/gastos valid manual create", False, f"exception: {e}")
-
-try:
-    r = http_post("/gastos", {
-        "monto": -10, "comercio": "Bad", "categoria": "Comida",
-        "fecha": "2026-05-19", "wallet_id": default_wallet_id, "currency": "COP",
-    })
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("POST /api/gastos negative monto → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("POST /api/gastos negative monto → 400", False, str(e))
-except Exception as e:
-    record("POST /api/gastos negative monto → 400", False, f"exception: {e}")
-
-try:
-    r = http_post("/gastos", {
-        "monto": 5, "comercio": "Bad", "categoria": "Comida",
-        "fecha": "not-a-date", "wallet_id": default_wallet_id, "currency": "COP",
-    })
-    assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text[:300]}"
-    detail = str(r.json().get("detail", ""))
-    record("POST /api/gastos bad date → 400", True, f"detail={detail!r}")
-except AssertionError as e:
-    record("POST /api/gastos bad date → 400", False, str(e))
-except Exception as e:
-    record("POST /api/gastos bad date → 400", False, f"exception: {e}")
-
-try:
-    if manual_id is not None:
-        c = http_post("/gastos/delete", {"id": manual_id})
-        print(f"  [cleanup] deleted manual gasto id={manual_id}: {c.json()}")
-except Exception as e:
-    print(f"  [cleanup-warn] {e}")
-
-
-# =====================================================================
-# 7. Auto-bootstrap + backfill checks
-# =====================================================================
-print("\n===== 7) Auto-bootstrap + backfill =====")
-try:
-    r = http_get("/wallets")
-    assert r.status_code == 200, f"status={r.status_code}"
-    body = r.json()
-    wallets = body["wallets"]
-    defaults = [w for w in wallets if w["is_default"]]
-    assert len(defaults) == 1, f"expected exactly 1 default wallet, got {len(defaults)}"
-    assert any(w["id"] == default_wallet_id for w in wallets), \
-        f"original default {default_wallet_id} disappeared!"
-    record("Auto-bootstrap: 1 default wallet still exists", True,
-           f"default id={defaults[0]['id']} name={defaults[0]['name']}")
-except AssertionError as e:
-    record("Auto-bootstrap: 1 default wallet still exists", False, str(e))
-except Exception as e:
-    record("Auto-bootstrap: 1 default wallet still exists", False, f"exception: {e}")
-
-try:
-    r = http_get("/gastos")
-    assert r.status_code == 200, f"status={r.status_code}"
-    body = r.json()
-    gs = body.get("gastos", [])
-    print(f"  [info] {len(gs)} gastos returned")
-    missing = []
-    for g in gs:
-        if "wallet_id" not in g or "currency" not in g or not g.get("wallet_id"):
-            missing.append(g.get("id"))
-    assert not missing, f"{len(missing)} gastos missing wallet_id/currency: ids={missing[:5]}"
-    if gs:
-        sample = gs[0]
-        record("Backfill: every gasto has wallet_id+currency", True,
-               f"sample: id={sample.get('id')} wallet={sample.get('wallet_id')} ccy={sample.get('currency')}")
-    else:
-        record("Backfill: every gasto has wallet_id+currency", True, "no gastos to verify (empty table)")
-except AssertionError as e:
-    record("Backfill: every gasto has wallet_id+currency", False, str(e))
-except Exception as e:
-    record("Backfill: every gasto has wallet_id+currency", False, f"exception: {e}")
-
-
-# =====================================================================
-# 8. Regression sanity
-# =====================================================================
-print("\n===== 8) Regression sanity =====")
-for path in ("/budget", "/summary"):
+def req(method, path, **kw):
+    url = f"{API}{path}"
     try:
-        r = http_get(path)
-        assert r.status_code == 200, f"status={r.status_code} body={r.text[:200]}"
-        record(f"GET {path} → 200", True, f"body keys={list(r.json().keys())}")
-    except AssertionError as e:
-        record(f"GET {path} → 200", False, str(e))
+        r = requests.request(method, url, timeout=TIMEOUT, **kw)
     except Exception as e:
-        record(f"GET {path} → 200", False, f"exception: {e}")
+        return 0, {"error": str(e)}
+    try:
+        body = r.json()
+    except Exception:
+        body = {"raw": r.text}
+    return r.status_code, body
 
 
-# Final cleanup: delete created EUR wallet to keep environment clean.
+# ---------- Step 0: discover wallet & current budget ----------
+print("=== Step 0: discovery ===")
+status, body = req("GET", "/wallets")
+record("GET /api/wallets (discover COP wallet)", status == 200, status, body)
+cop_wallet_id = None
+if status == 200:
+    for w in body.get("wallets", []):
+        if (w.get("currency") or "").upper() == "COP":
+            cop_wallet_id = w.get("_id") or w.get("id")
+            break
+    if not cop_wallet_id and body.get("wallets"):
+        cop_wallet_id = body["wallets"][0].get("_id") or body["wallets"][0].get("id")
+
+if not cop_wallet_id:
+    print("FATAL: no wallet available for tests")
+    sys.exit(2)
+print(f"  Using wallet_id={cop_wallet_id}\n")
+
+status, body = req("GET", "/budget")
+record("GET /api/budget (capture original)", status == 200, status, body)
+if status == 200:
+    original_budget = float(body.get("monthly_budget", 500.0))
+print(f"  Original budget={original_budget}\n")
+
+
+# ---------- Step 1: POST /api/gastos ----------
+print("=== Step 1: POST /api/gastos manual create validations ===\n")
+
+payload_1a = {
+    "monto": 12.50,
+    "comercio": "Test Valid",
+    "categoria": "Comida",
+    "fecha": TODAY_ISO,
+    "wallet_id": cop_wallet_id,
+    "currency": "COP",
+}
+status, body = req("POST", "/gastos", json=payload_1a)
+ok = status == 200 and abs(float(body.get("saved", {}).get("monto", 0)) - 12.50) < 0.001
+record("1a happy path monto=12.50 fecha=today", ok, status, body)
+saved_1a = body.get("saved", {}) if status == 200 else {}
+if saved_1a.get("id") is not None:
+    created_ids.append(saved_1a["id"])
+
+# 1b negative
+payload = {**payload_1a, "monto": -5}
+status, body = req("POST", "/gastos", json=payload)
+detail = str(body.get("detail", "")).lower()
+ok = (400 <= status < 500) and ("monto" in detail or "greater" in detail or status == 422)
+record("1b negative monto=-5", ok, status, body)
+
+# 1c overflow
+payload = {**payload_1a, "monto": 1e10}
+status, body = req("POST", "/gastos", json=payload)
+detail = str(body.get("detail", "")).lower()
+ok = status == 400 and "excede" in detail
+record("1c overflow monto=1e10", ok, status, body)
+
+# 1d bad fecha format
+payload = {**payload_1a, "fecha": "not-a-date"}
+status, body = req("POST", "/gastos", json=payload)
+ok = 400 <= status < 500
+record("1d bad fecha format='not-a-date'", ok, status, body)
+
+# 1e impossible fecha 1899
+payload = {**payload_1a, "fecha": "1899-12-30"}
+status, body = req("POST", "/gastos", json=payload)
+detail = str(body.get("detail", "")).lower()
+ok = status == 400 and "fecha" in detail and ("inv" in detail)
+record("1e impossible fecha 1899-12-30", ok, status, body)
+
+# 1f future-too-far
+payload = {**payload_1a, "fecha": FUTURE_TOO_FAR}
+status, body = req("POST", "/gastos", json=payload)
+detail = str(body.get("detail", "")).lower()
+ok = status == 400 and "fecha" in detail and "inv" in detail
+record(f"1f future-too-far fecha={FUTURE_TOO_FAR}", ok, status, body)
+
+# 1g calendar-impossible 2026-02-31
+payload = {**payload_1a, "fecha": "2026-02-31"}
+status, body = req("POST", "/gastos", json=payload)
+detail = str(body.get("detail", "")).lower()
+ok = status == 400 and "fecha" in detail and "inv" in detail
+record("1g calendar-impossible fecha=2026-02-31", ok, status, body)
+
+# 1h unknown category -> clamp to fallback
+payload = {**payload_1a, "categoria": "Snacks", "comercio": "Test Cat Clamp"}
+status, body = req("POST", "/gastos", json=payload)
+saved_cat = body.get("saved", {}).get("categoria") if status == 200 else None
+ok = status == 200 and saved_cat in ("Otros", "Others") and saved_cat != "Snacks"
+record(f"1h unknown category 'Snacks' clamped (saved.categoria={saved_cat!r})", ok, status, body)
+if status == 200 and body.get("saved", {}).get("id") is not None:
+    created_ids.append(body["saved"]["id"])
+
+
+# ---------- Step 2: POST /api/gastos/update ----------
+print("\n=== Step 2: POST /api/gastos/update validations ===\n")
+
+status, body = req("GET", "/gastos")
+created_at_1a = None
+if status == 200 and saved_1a:
+    sid_1a = saved_1a.get("id")
+    for r in body.get("gastos", []):
+        if r.get("id") == sid_1a:
+            created_at_1a = r.get("created_at")
+            break
+print(f"  Row 1a created_at={created_at_1a}\n")
+
+if not created_at_1a:
+    record("2.setup: could not find created_at for 1a row", False, status, body)
+else:
+    # 2a
+    p = {"created_at": created_at_1a, "monto": 99.99}
+    status, body = req("POST", "/gastos/update", json=p)
+    updated_monto = None
+    if status == 200:
+        try:
+            updated_monto = float(body.get("updated", {}).get("monto"))
+        except Exception:
+            pass
+    ok = status == 200 and updated_monto is not None and abs(updated_monto - 99.99) < 0.001
+    record("2a happy update monto=99.99", ok, status, body)
+
+    # 2b
+    p = {"created_at": created_at_1a, "monto": -1}
+    status, body = req("POST", "/gastos/update", json=p)
+    detail = str(body.get("detail", "")).lower()
+    ok = status == 400 and "monto" in detail
+    record("2b negative monto patch=-1", ok, status, body)
+
+    # 2c
+    p = {"created_at": created_at_1a, "monto": 1e10}
+    status, body = req("POST", "/gastos/update", json=p)
+    detail = str(body.get("detail", "")).lower()
+    ok = status == 400 and "excede" in detail
+    record("2c overflow monto patch=1e10", ok, status, body)
+
+    # 2d
+    p = {"created_at": created_at_1a, "fecha": "3050-01-01"}
+    status, body = req("POST", "/gastos/update", json=p)
+    detail = str(body.get("detail", "")).lower()
+    ok = status == 400 and "fecha" in detail and "inv" in detail
+    record("2d impossible fecha patch=3050-01-01", ok, status, body)
+
+    # 2e unknown cat -> 200 coerced
+    p = {"created_at": created_at_1a, "categoria": "WeirdCategory"}
+    status, body = req("POST", "/gastos/update", json=p)
+    ok_status = status == 200
+    coerced_cat = None
+    if status == 200:
+        s2, b2 = req("GET", "/gastos")
+        for r in b2.get("gastos", []):
+            if r.get("created_at") == created_at_1a:
+                coerced_cat = r.get("categoria")
+                break
+    ok = ok_status and coerced_cat in ("Otros", "Others") and coerced_cat != "WeirdCategory"
+    record(f"2e unknown category patch 'WeirdCategory' (coerced={coerced_cat!r})", ok, status, body)
+
+    # 2f empty patch
+    p = {"created_at": created_at_1a}
+    status, body = req("POST", "/gastos/update", json=p)
+    detail = str(body.get("detail", "")).lower()
+    ok = status == 400 and "nada" in detail
+    record("2f empty patch (only created_at)", ok, status, body)
+
+
+# ---------- Step 3: POST /api/budget ----------
+print("\n=== Step 3: POST /api/budget validations ===\n")
+
+status, body = req("POST", "/budget", json={"monthly_budget": 2000000})
+ok = status == 200 and abs(float(body.get("monthly_budget", 0)) - 2000000) < 0.001
+record("3a happy budget=2000000", ok, status, body)
+
+status, body = req("POST", "/budget", json={"monthly_budget": -1})
+ok = status == 400
+record("3b negative budget=-1", ok, status, body)
+
+status, body = req("POST", "/budget", json={"monthly_budget": 1e10})
+detail = str(body.get("detail", "")).lower()
+ok = status == 400 and "excede" in detail
+record("3c overflow budget=1e10", ok, status, body)
+
+if original_budget is not None:
+    status, body = req("POST", "/budget", json={"monthly_budget": original_budget})
+    record(f"3d restore original budget={original_budget}", status == 200, status, body)
+
+
+# ---------- Step 4: POST /api/process-text ----------
+print("\n=== Step 4: POST /api/process-text end-to-end ===\n")
+english_cats = [
+    "Food", "Transport", "Shopping", "Entertainment", "Services",
+    "Health", "Education", "Home", "Travel", "Others",
+]
+status, body = req(
+    "POST", "/process-text",
+    json={"text": "Pizza por 25.50 dólares hoy", "lang": "en"},
+)
+extracted = body.get("extracted", {}) if status == 200 else {}
 try:
-    if created_eur_wallet_id:
-        # First make sure it's not the default
-        g = http_get("/wallets").json()["wallets"]
-        is_def = next((w["is_default"] for w in g if w["id"] == created_eur_wallet_id), False)
-        if not is_def:
-            r = http_delete(f"/wallets/{created_eur_wallet_id}")
-            print(f"  [final-cleanup] deleted EUR test wallet: {r.status_code} {r.text[:120]}")
-except Exception as e:
-    print(f"  [final-cleanup-warn] {e}")
+    monto_val = float(extracted.get("monto", 0))
+except Exception:
+    monto_val = 0
+monto_ok = abs(monto_val - 25.50) < 0.5
+cat_ok = extracted.get("categoria") in english_cats
+fecha_ok = extracted.get("fecha") == TODAY_ISO
+date_found_ok = bool(extracted.get("date_found", False))
+ok = status == 200 and monto_ok and cat_ok and fecha_ok and date_found_ok
+record(
+    f"4 process-text 'Pizza 25.50 USD hoy' lang=en "
+    f"(monto={extracted.get('monto')}, cat={extracted.get('categoria')!r}, "
+    f"fecha={extracted.get('fecha')}, date_found={extracted.get('date_found')})",
+    ok, status, body,
+)
+if status == 200 and body.get("saved", {}).get("id") is not None:
+    created_ids.append(body["saved"]["id"])
 
 
-# =====================================================================
-print("\n" + "=" * 70)
-print("RESULTS")
-print("=" * 70)
-passed = sum(1 for _, ok, _ in results if ok)
-failed = sum(1 for _, ok, _ in results if not ok)
-for name, ok, detail in results:
-    print(f"  [{'PASS' if ok else 'FAIL'}] {name}")
-    if not ok:
-        print(f"      -> {detail}")
-print(f"\nTotal: {passed} passed, {failed} failed (out of {len(results)})")
-sys.exit(0 if failed == 0 else 1)
+# ---------- CLEANUP ----------
+print("\n=== Cleanup: delete test rows ===\n")
+for sid in created_ids:
+    status, body = req("POST", "/gastos/delete", json={"id": sid})
+    print(f"  DELETE id={sid} -> HTTP {status} body={excerpt(body, 120)}")
+
+
+# ---------- SUMMARY ----------
+print("\n" + "=" * 60)
+print("SUMMARY")
+print("=" * 60)
+passed = sum(1 for _, ok, _, _ in results if ok)
+total = len(results)
+hard_fails = [r for r in results if r[2] >= 500]
+print(f"Passed: {passed}/{total}")
+if hard_fails:
+    print(f"HARD FAILS (5xx): {len(hard_fails)}")
+    for n, _, s, b in hard_fails:
+        print(f"  [{s}] {n} | {excerpt(b, 150)}")
+print()
+for n, ok, s, b in results:
+    flag = "OK" if ok else "XX"
+    print(f"  [{flag}] {n} (HTTP {s})")
+
+sys.exit(0 if passed == total else 1)

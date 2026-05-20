@@ -207,6 +207,50 @@ backend:
         - working: "NA"
           agent: "main"
           comment: "New endpoints: GET/POST /api/wallets, PATCH /api/wallets/{id}, DELETE /api/wallets/{id}, POST /api/gastos (manual add). On startup the backend ensures the default 'Mi Cartera COP' exists and back-fills every legacy Supabase gasto into a `gasto_meta` MongoDB collection so the wallets UI is populated immediately. The /api/wallets response includes per-wallet spent_month + transactions, computed by joining the Supabase rows with their meta. All existing process-receipt / process-text / parse-sms endpoints now accept optional wallet_id + currency and persist the snapshot via insert_gasto_meta(). Delete refuses to remove the default wallet OR a wallet with linked gastos (409). Manual smoke tests via curl: GET /api/wallets → 200 with 2 wallets; POST /api/wallets {name,currency} → 200; POST /api/wallets with duplicate currency → 409; DELETE → 200; GET /api/gastos returns wallet_id+currency joined per row. Needs deep_testing_backend_v2 to validate edge cases (Pydantic schema, idempotency, currency normalisation, race conditions on rapid double create)."
+  - task: "POST /api/gastos — manual create with new validations (monto bounds + fecha window + category enum clamp)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "ALL 8 scenarios PASS via public EXPO_PUBLIC_BACKEND_URL on 2026-05-20. (1a) Happy: monto=12.50, comercio='Test Valid', categoria='Comida', fecha=today, wallet_id=<COP>, currency='COP' → 200 saved.monto=12.5. (1b) monto=-5 → 422 Pydantic ge=0 mentioning 'monto'. (1c) monto=1e10 → 400 'monto excede el máximo permitido (1000000000)'. (1d) fecha='not-a-date' → 422 string_pattern_mismatch. (1e) fecha='1899-12-30' → 400 'fecha inválida: debe ser YYYY-MM-DD y estar dentro de un rango razonable'. (1f) fecha=today+10d → 400 'fecha inválida'. (1g) fecha='2026-02-31' → 400 'fecha inválida'. (1h) categoria='Snacks' → 200 with saved.categoria='Otros' (fallback applied, not the raw 'Snacks'). No 5xx hard fails. Created rows cleaned up via POST /api/gastos/delete."
+  - task: "POST /api/gastos/update — update with new validations (monto bounds + fecha window + category enum clamp)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "ALL 6 scenarios PASS on 2026-05-20. (2a) {created_at, monto: 99.99} → 200 updated.monto=99.99. (2b) monto=-1 → 400 'monto debe ser >= 0'. (2c) monto=1e10 → 400 'monto excede el máximo permitido (1000000000)'. (2d) fecha='3050-01-01' → 400 'fecha inválida'. (2e) categoria='WeirdCategory' → 200; subsequent GET /api/gastos confirms the row's categoria was coerced to 'Otros' (NOT 'WeirdCategory'). (2f) Empty patch (only created_at) → 400 'Nada que actualizar'. No 5xx."
+  - task: "POST /api/budget — upper bound rejection (MAX_MONTO_VALUE)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "ALL 4 scenarios PASS on 2026-05-20. (3a) monthly_budget=2000000 → 200 persisted. (3b) monthly_budget=-1 → 400 'El presupuesto debe ser positivo'. (3c) monthly_budget=1e10 → 400 'El presupuesto excede el máximo permitido (1000000000)'. (3d) Restored original budget=2000000.0 → 200. No 5xx."
+  - task: "POST /api/process-text — categoria normalised + fecha within window"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "PASS on 2026-05-20. Body {text:'Pizza por 25.50 dólares hoy', lang:'en'} → 200 with extracted={monto:25.5, comercio:'Pizza', categoria:'Food' (canonical English enum), fecha:'2026-05-20' (today YYYY-MM-DD), date_found:true, detected_currency:'USD'}. Saved row id=47 returned and successfully deleted via POST /api/gastos/delete (deleted=1). End-to-end validation pipeline still functions with the new P1 helpers."
 
 frontend:
   - task: "Custom AddReceiptSheet replaces Alert.alert for FAB action sheet"
@@ -289,12 +333,17 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "1.2"
-  test_sequence: 4
+  version: "1.3"
+  test_sequence: 5
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "POST /api/gastos — manual create with new validations (monto bounds + fecha window + category enum clamp)"
+    - "POST /api/gastos/update — update with new validations (monto bounds + fecha window + category enum clamp)"
+    - "POST /api/budget — upper bound rejection (MAX_MONTO_VALUE)"
+    - "POST /api/process-receipt — AI extraction still works AND categoria is normalised to enum + fecha within window"
+    - "POST /api/process-text — AI extraction still works AND categoria is normalised to enum + fecha within window"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -313,4 +362,6 @@ agent_communication:
   - agent: "main"
     message: "2026-05-19 — TWO AI FIXES SHIPPED on top of the wallet module: (1) DATE EXTRACTION P0: rewrote build_system_prompt + build_text_extraction_prompt to make fecha_emision_original the most important field with a strict checklist of WHERE to look (header, footer, time-stamp, small print) and an explicit ignore-list for due/expiration dates. Added a date_found boolean to the AI response — TRUE when the date was actually read off the document, FALSE only when it had to fall back to today. Verified end-to-end via curl: '15 de mayo' → fecha=2026-05-15, 'ayer' → 2026-05-18, 'hace 3 días' → 2026-05-16, all with date_found=true. (2) AUTO-ROUTING BY CURRENCY: new helpers ensure_wallet_for_currency() and _route_extracted_to_wallet() drive a 4-tier resolution: explicit wallet_id → AI-detected currency → client region hint → default wallet. The AI prompt now extracts an ISO-4217 currency code from symbols/words/merchant-country, with the user's language as a tie-breaker for ambiguous '$'. When the AI detects a currency for which no wallet exists yet, one is created on the fly (e.g. 'Mi Cartera EUR'). Verified: 'café en Starbucks $5.50 USD' → routed to existing USD wallet; '45 euros en La Toscana ayer' → auto-created EUR wallet and routed there; 'gasté 12500 hace 3 días' (no currency) → fell back to default COP wallet. supabase_insert_gasto() was also hardened to whitelist only the canonical Supabase columns (monto/comercio/categoria/fecha) so the new internal AI metadata fields (date_found, detected_currency) never leak into the gastos table. All process-receipt/process-text/parse-sms responses now include date_found, detected_currency and wallet_name in addition to the existing payload. Three wallets currently in the system (COP default + USD + EUR), each holding ONLY its native-currency gastos — verified via /api/wallets spent_month totals."
   - agent: "main"
-    message: "2026-05-20 — REMOTE CONTROL MODULE shipped: Firebase Remote Config (JS SDK v10) + Expo Updates OTA. Frontend additions: /app/frontend/src/services/firebase.ts (lazy init, placeholder-aware, falls back to bundled defaults when API key is still '<PASTE_...>'), /app/frontend/src/state/remoteConfig.tsx (RemoteConfigProvider with 15 min poll + foreground re-fetch + typed accessors `useFeatureFlag` / `usePremiumBanner`), /app/frontend/src/components/PremiumBanner.tsx (gradient banner driven by the `premium_banner` JSON value — hidden by default, ops flip `enabled: true` in the Firebase console to push a campaign live in ≤15 min). Wired in /app/frontend/app/_layout.tsx via <RemoteConfigProvider>. Six Remote Config keys ship with bundled defaults: premium_banner (JSON), currency_AED_enabled, currency_RUB_enabled, voice_dictate_enabled, sms_parser_enabled, show_advice_card, consolidated_view_default. Consumers: index.tsx hides the mic FAB when voice flag is off, conditionally renders AdviceCard, applies consolidated_view_default once per session via a ref guard. settings.tsx conditionally shows SmsBetaSection. LanguagePicker.tsx filters out AED / RUB regions when their flags are off. Expo Updates OTA wired via app.json (`updates.checkAutomatically: 'ON_LOAD'`, `runtimeVersion.policy: 'appVersion'`, `url: 'https://u.expo.dev/<PASTE_EAS_PROJECT_ID_HERE>'` placeholder). New helper /app/frontend/src/utils/ota.ts exposes useOtaUpdates({silent}): on cold-boot AND every AppState 'active' transition it polls Updates.checkForUpdateAsync, fetches new bundles in the background, and reloads when one is downloaded — no-op in Expo Go / web. App.json plugins array now includes 'expo-updates'. Verified visually: app boots cleanly with placeholder Firebase creds (init returns ready=false → defaults paint), all 4 wallets render, mic FAB visible, AdviceCard visible, banner correctly hidden. NEXT: user must paste real Firebase credentials (7 keys → EXPO_PUBLIC_FIREBASE_* envs OR edit FIREBASE_CONFIG defaults) and EAS projectId in app.json before publishing OTA bundles via `eas update`."
+    message: "2026-05-20 — P0 (UI 2-decimal fix) closed: reduced WalletCarousel amountSpent fontSize 22→20 and amountBudget 13→12, raised minimumFontScale to 0.55 on both spent + budget Text nodes (in WalletCard AND ConsolidatedCard). Verified at 390x844 viewport: '$948.09 / $2,000,000.00' renders side-by-side WITHOUT ellipsis, '$88.03' expense row also displays 2 decimals. P1 (backend input validations) shipped: new helpers `_is_valid_fecha(s)` (regex + calendar reality check + window [2000-01-01 .. today+2d]) and `_normalize_category(c, lang)` (clamp onto union of all 11-language enums, falls back to user's 'Others'/'Otros' if unknown). New constant MAX_MONTO_VALUE=1e9. Applied to: (a) POST /api/gastos — full monto bounds + fecha window + category enum clamp; (b) POST /api/gastos/update — same; (c) POST /api/budget — upper bound; (d) extract_receipt_data — clamp monto>MAX, normalize categoria, reject impossible fecha and fall back to today with date_found=false; (e) extract_from_text — same. Backend hot-reloaded clean (ruff passes). Frontend unchanged for P1. NEXT: needs backend re-test on the 5 endpoints in test_plan.current_focus."
+  - agent: "testing"
+    message: "Backend P1 validation test run (2026-05-20): 21/21 PASS via public EXPO_PUBLIC_BACKEND_URL. NO 5xx hard fails anywhere. Coverage: POST /api/gastos (8 cases: happy + neg monto + overflow monto + bad fecha pattern + 1899 fecha + future+10d fecha + Feb-31 fecha + unknown categoria→'Otros' clamp), POST /api/gastos/update (6 cases: happy 99.99 + neg monto + overflow monto + 3050 fecha + WeirdCategory→Otros coercion + empty patch 'Nada que actualizar'), POST /api/budget (4 cases: happy 2M + neg + overflow 1e10 + restore original 2,000,000), POST /api/process-text en (extracted.monto=25.5, categoria='Food' canonical, fecha=today, date_found=true, detected_currency='USD'). Error detail copy matches spec ('excede el máximo permitido (1000000000)', 'fecha inválida: debe ser YYYY-MM-DD y estar dentro de un rango razonable', 'monto debe ser >= 0', 'Nada que actualizar'). Pydantic ge=0 returns 422 (correct) and custom rules return 400 — both 4xx, no 500s. Test rows id=45,46,47 cleaned up via POST /api/gastos/delete (deleted=1 each). Original budget (2,000,000) restored. No regressions — recommend main agent summarise and finish. /api/process-receipt skipped per review instructions (1x1 px image rejection path is documented behaviour, not blocking)."
