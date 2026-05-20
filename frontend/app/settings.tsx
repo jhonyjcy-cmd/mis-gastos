@@ -20,6 +20,7 @@ import { useBudget } from "@/src/state/budget";
 import SmsBetaSection from "@/src/components/SmsBetaSection";
 import ExchangeRatesSection from "@/src/components/ExchangeRatesSection";
 import WalletsManageSection from "@/src/components/WalletsManageSection";
+import { useFeatureFlag } from "@/src/state/remoteConfig";
 import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
 import { getCurrencySymbol } from "@/src/utils/format";
 
@@ -30,6 +31,10 @@ export default function Settings() {
   const insets = useSafeAreaInsets();
   const { t, lang, currency } = useI18n();
   const { budget: currentBudget, saveBudget } = useBudget();
+  // Remote-controlled visibility of the experimental SMS parser. Default
+  // is `true` (keep it visible) so an empty Remote Config never hides
+  // a feature the user expects to be there.
+  const smsParserEnabled = useFeatureFlag("sms_parser_enabled");
   const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -175,7 +180,9 @@ export default function Settings() {
 
         <ExchangeRatesSection />
 
-        <SmsBetaSection />
+        {/* `sms_parser_enabled` remote flag — hides this BETA module
+            on demand without shipping a new build. */}
+        {smsParserEnabled ? <SmsBetaSection /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

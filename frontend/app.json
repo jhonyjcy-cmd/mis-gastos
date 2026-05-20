@@ -42,6 +42,7 @@
       "expo-router",
       "expo-localization",
       "expo-dev-client",
+      "expo-updates",
       [
         "expo-image-picker",
         {
@@ -60,6 +61,20 @@
         }
       ]
     ],
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/<PASTE_EAS_PROJECT_ID_HERE>"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "<PASTE_EAS_PROJECT_ID_HERE>"
+      }
+    },
     "experiments": {
       "typedRoutes": true
     }

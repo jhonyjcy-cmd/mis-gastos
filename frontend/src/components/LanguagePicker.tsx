@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Modal,
   View,
@@ -12,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@/src/i18n";
 import { REGIONS, type Region } from "@/src/utils/currency";
 import FlagIcon from "@/src/components/FlagIcon";
+import { useFeatureFlag } from "@/src/state/remoteConfig";
 
 type Props = {
   visible: boolean;
@@ -22,10 +24,29 @@ type Props = {
  * Country + currency picker. Each row picks a UI language AND a display
  * currency in a single tap (e.g. "Colombia" → es UI + COP $, "México" →
  * es UI + MXN $, "España" → es UI + EUR €).
+ *
+ * The list is FILTERED by Remote Config flags so we can suspend a
+ * currency in seconds if an FX provider goes down (e.g. AED) without
+ * having to ship a new build. Each flag is opt-IN (default `true`).
  */
 export default function LanguagePicker({ visible, onClose }: Props) {
   const { region, setRegion, t } = useI18n();
   const insets = useSafeAreaInsets();
+
+  // Each AED/RUB row is independently feature-flagged. Future
+  // currencies can be added by extending REMOTE_CONFIG_DEFAULTS +
+  // wiring a check below.
+  const aedEnabled = useFeatureFlag("currency_AED_enabled");
+  const rubEnabled = useFeatureFlag("currency_RUB_enabled");
+
+  const visibleRegions = useMemo<Region[]>(() => {
+    return REGIONS.filter((r) => {
+      const c = (r.currency || "").toUpperCase();
+      if (c === "AED" && !aedEnabled) return false;
+      if (c === "RUB" && !rubEnabled) return false;
+      return true;
+    });
+  }, [aedEnabled, rubEnabled]);
 
   const onSelect = (r: Region) => {
     setRegion(r.id);
@@ -57,7 +78,7 @@ export default function LanguagePicker({ visible, onClose }: Props) {
           </View>
 
           <FlatList
-            data={REGIONS}
+            data={visibleRegions}
             keyExtractor={(r) => r.id}
             renderItem={({ item }) => {
               const active = item.id === region.id;

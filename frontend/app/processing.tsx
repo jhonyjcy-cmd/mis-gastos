@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "@/src/i18n";
 import { useWallets } from "@/src/state/wallets";
-import { formatMoney, formatDate } from "@/src/utils/format";
+import { formatMoney, formatMoneyNative, formatDate } from "@/src/utils/format";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -31,6 +31,7 @@ export default function Processing() {
     comercio: string;
     categoria: string;
     fecha: string;
+    detected_currency?: string;
   } | null>(null);
 
   const scale = useSharedValue(1);
@@ -168,7 +169,15 @@ export default function Processing() {
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{t.amount}</Text>
             <Text style={[styles.resultValue, { color: "#39FF14" }]}>
-              {formatMoney(result.monto, lang, currency)}
+              {/* Render in the wallet's NATIVE currency (the one the AI
+                  detected from the receipt) — formatMoneyNative does NOT
+                  apply COP-base conversion, so 88.03 USD stays 88.03 USD
+                  instead of being divided by the COP→USD exchange rate. */}
+              {formatMoneyNative(
+                result.monto,
+                lang,
+                result.detected_currency || currency,
+              )}
             </Text>
           </View>
         </View>

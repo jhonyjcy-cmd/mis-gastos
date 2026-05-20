@@ -15,7 +15,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n, CATEGORY_KEYS } from "@/src/i18n";
-import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
+import { maskDecimal, unmaskDecimal } from "../src/utils/integerMask";
 import { getCurrencySymbol } from "@/src/utils/format";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -136,20 +136,29 @@ export default function EditGasto() {
   const [comercio, setComercio] = useState(params.comercio || "");
   // Apply the same thousands-separator mask we use on the dashboard / settings
   // budget field, so editing always shows "45.000" rather than "45000".
+  // Initialise the input from the raw monto coming via the navigation
+  // params (set by the dashboard before opening this modal). PRESERVE
+  // decimals exactly — the old code did `Math.round(...)` which silently
+  // truncated 88.03 down to 88 and then re-saved 88 to Supabase.
   const [monto, setMonto] = useState<string>(() => {
-    const n = Math.round(Number(params.monto) || 0);
-    return n > 0 ? maskInteger(String(n)) : "";
+    const n = Number(params.monto);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    // Re-use the same decimal-aware mask the input uses while typing so
+    // the initial value is rendered consistently (e.g. "88,03" / "1.234,56").
+    return maskDecimal(n.toFixed(2));
   });
   const [categoria, setCategoria] = useState<string>(initialCanonical);
   const [fecha, setFecha] = useState(params.fecha || "");
   const [saving, setSaving] = useState(false);
 
   const onChangeMonto = (text: string) => {
-    setMonto(maskInteger(text));
+    setMonto(maskDecimal(text));
   };
 
   const save = async () => {
-    const m = unmaskInteger(monto);
+    // parseFloat-equivalent — accepts both "88,03" and "88.03" forms;
+    // returns a clean decimal float that we send straight to Supabase.
+    const m = unmaskDecimal(monto);
     if (isNaN(m) || m < 0) {
       Alert.alert(t.invalidAmount, t.enterPositive);
       return;
@@ -225,7 +234,7 @@ export default function EditGasto() {
             onChangeText={onChangeMonto}
             keyboardType="number-pad"
             style={styles.amountInput}
-            placeholder={maskInteger("45000")}
+            placeholder={maskDecimal("45000")}
             placeholderTextColor="#52525B"
             selectionColor="#39FF14"
           />

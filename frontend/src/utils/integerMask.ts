@@ -24,6 +24,78 @@ export function unmaskInteger(masked: string): number {
 }
 
 /**
+ * Decimal-aware variant for currencies that carry cents (USD, EUR, GBP,
+ * MXN, BRL, etc.). Accepts both "." and "," as decimal separator while
+ * the user is typing, and preserves up to 2 decimal digits — so an
+ * 88.03 USD receipt round-trips through the edit screen without being
+ * silently floored to 88 (which is what the old maskInteger / Math.round
+ * pair used to do).
+ */
+export function maskDecimal(raw: string): string {
+  if (raw == null) return "";
+  // Normalise the user-typed separator: only ONE decimal separator allowed,
+  // always rendered as "." in the output.
+  const cleaned = raw.replace(/[,]/g, ".");
+  // Keep digits and at most one dot.
+  let intPart = "";
+  let decPart = "";
+  let seenDot = false;
+  for (const ch of cleaned) {
+    if (ch === ".") {
+      if (seenDot) continue;
+      seenDot = true;
+    } else if (ch >= "0" && ch <= "9") {
+      if (seenDot) {
+        if (decPart.length < 2) decPart += ch;
+      } else {
+        intPart += ch;
+      }
+    }
+  }
+  intPart = intPart.replace(/^0+(?=\d)/, "");
+  if (!intPart && !seenDot) return "";
+  if (!intPart) intPart = "0";
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  // Re-using the same thousand-dot we use elsewhere; "." reserved as the
+  // mid-input decimal marker. To distinguish, we ALWAYS render the
+  // decimal portion with comma — the most-readable convention for both
+  // LATAM and most of Europe — and the unmask step accepts either.
+  return seenDot ? `${formattedInt},${decPart}` : formattedInt;
+}
+
+/**
+ * Inverse of maskDecimal. Returns NaN on garbage, otherwise a positive
+ * float with up to 2 decimals. Uses comma OR dot as the decimal mark.
+ */
+export function unmaskDecimal(masked: string): number {
+  if (!masked) return NaN;
+  // Normalise to a JS-parseable float: strip thousand dots, swap
+  // decimal comma for dot.
+  // We assume the LAST comma OR the last "." with 1-2 trailing digits
+  // is the decimal mark (matching how we emit it from maskDecimal,
+  // which always uses ",").
+  const trimmed = masked.trim();
+  const lastComma = trimmed.lastIndexOf(",");
+  const lastDot = trimmed.lastIndexOf(".");
+  let intRaw = trimmed;
+  let decRaw = "";
+  if (lastComma > lastDot) {
+    intRaw = trimmed.slice(0, lastComma);
+    decRaw = trimmed.slice(lastComma + 1);
+  } else if (lastDot > -1 && lastDot > lastComma) {
+    const tail = trimmed.slice(lastDot + 1);
+    if (/^\d{1,2}$/.test(tail)) {
+      intRaw = trimmed.slice(0, lastDot);
+      decRaw = tail;
+    }
+  }
+  const intDigits = intRaw.replace(/\D+/g, "") || "0";
+  const decDigits = decRaw.replace(/\D+/g, "").slice(0, 2);
+  const n = Number(decDigits ? `${intDigits}.${decDigits}` : intDigits);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+
+/**
  * Format a whole BASE-currency amount for read-only display. Accepts an
  * optional explicit `currency` code (preferred); falls back to looking up
  * the currency from the UI language.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,6 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useI18n, LANG_LABEL } from "@/src/i18n";
 import { formatMoney, formatMoneyNative, formatDate } from "@/src/utils/format";
-import { formatIntegerMoney } from "@/src/utils/integerMask";
 import LanguagePicker from "@/src/components/LanguagePicker";
 import FlagIcon from "@/src/components/FlagIcon";
 import MonthSelector from "@/src/components/MonthSelector";
@@ -28,7 +27,9 @@ import VoiceSheet from "@/src/components/VoiceSheet";
 import AdviceCard from "@/src/components/AdviceCard";
 import { useBudget } from "@/src/state/budget";
 import { useWallets } from "@/src/state/wallets";
+import { useRemoteConfig, useFeatureFlag } from "@/src/state/remoteConfig";
 import WalletCarousel from "@/src/components/WalletCarousel";
+import PremiumBanner from "@/src/components/PremiumBanner";
 import { COP_PER_UNIT } from "@/src/utils/currency";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -97,7 +98,29 @@ export default function Dashboard() {
     createWallet,
     refresh: refreshWallets,
     mode: walletMode,
+    setMode: setWalletMode,
   } = useWallets();
+
+  // ── Remote-config-driven feature flags ───────────────────────────
+  // Each consumer reads from Firebase Remote Config (with bundled
+  // defaults), so ops can flip these in real time without a release.
+  const showAdviceCard = useFeatureFlag("show_advice_card");
+  const consolidatedDefault = useFeatureFlag("consolidated_view_default");
+  const voiceEnabled = useFeatureFlag("voice_dictate_enabled");
+  // One-shot effect: apply the "default to consolidated view" experiment
+  // bucket the very first time the flag is true AND the user hasn't
+  // manually picked a mode yet. We track this with a sessionRef so a
+  // user who flips back to "Separated" doesn't have it re-flipped on
+  // every Remote Config refresh.
+  const consolidatedAppliedRef = useRef(false);
+  useEffect(() => {
+    if (consolidatedAppliedRef.current) return;
+    if (consolidatedDefault && walletMode !== "consolidated") {
+      setWalletMode("consolidated");
+    }
+    consolidatedAppliedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consolidatedDefault]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -431,6 +454,11 @@ export default function Dashboard() {
         </View>
       </View>
 
+      {/* Remote-controlled premium banner. Hidden by default; ops flip
+          `premium_banner.enabled` in Firebase Remote Config to push a
+          live campaign on every device within ~15 min. */}
+      <PremiumBanner />
+
       <WalletCarousel spentByWallet={spentByWallet} />
 
       <Text style={styles.sectionTitle}>{t.recentTitle}</Text>
@@ -445,7 +473,11 @@ export default function Dashboard() {
           data={filteredGastos}
           ListHeaderComponent={
             <>
-              <AdviceCard refreshKey={`${spent}-${gastos.length}`} />
+              {/* `show_advice_card` remote flag — lets us A/B the AI
+                  advice without shipping a new build. */}
+              {showAdviceCard ? (
+                <AdviceCard refreshKey={`${spent}-${gastos.length}`} />
+              ) : null}
               <MonthSelector
                 value={monthFilter}
                 onChange={setMonthFilter}
@@ -545,16 +577,20 @@ export default function Dashboard() {
         />
       )}
 
-      <TouchableOpacity
-        testID="fab-voice"
-        onPress={() => setVoiceOpen(true)}
-        activeOpacity={0.85}
-        style={[styles.fabMic, { bottom: insets.bottom + 30 }]}
-      >
-        <View style={styles.fabMicInner}>
-          <MaterialIcons name="mic" size={26} color="#A78BFA" />
-        </View>
-      </TouchableOpacity>
+      {/* `voice_dictate_enabled` remote flag — hides the mic FAB when
+          the voice flow is paused (e.g. while we ship a fix). */}
+      {voiceEnabled ? (
+        <TouchableOpacity
+          testID="fab-voice"
+          onPress={() => setVoiceOpen(true)}
+          activeOpacity={0.85}
+          style={[styles.fabMic, { bottom: insets.bottom + 30 }]}
+        >
+          <View style={styles.fabMicInner}>
+            <MaterialIcons name="mic" size={26} color="#A78BFA" />
+          </View>
+        </TouchableOpacity>
+      ) : null}
 
       <TouchableOpacity
         testID="fab-add-receipt"
