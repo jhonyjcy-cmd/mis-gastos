@@ -37,9 +37,10 @@ import { useBudget } from "@/src/state/budget";
 import { COP_PER_UNIT, symbolForCcy } from "@/src/utils/currency";
 
 /** Format an amount that is ALREADY expressed in `ccy` (no COP-base
- *  conversion). Use this for per-wallet values stored natively. */
+ *  conversion). Use this for per-wallet values stored natively.
+ *  Always renders 2 decimals so totals like 88.03 USD don't get
+ *  silently truncated to 88 on the wallet carousel. */
 function formatNative(value: number, lang: string, ccy: string): string {
-  const noDecimals = ccy === "JPY" || ccy === "KRW" || ccy === "COP";
   const locale = ((): string => {
     const map: Record<string, string> = {
       es: "es-ES",
@@ -59,11 +60,11 @@ function formatNative(value: number, lang: string, ccy: string): string {
   let body: string;
   try {
     body = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: noDecimals ? 0 : 2,
-      maximumFractionDigits: noDecimals ? 0 : 2,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(value);
   } catch {
-    body = noDecimals ? String(Math.round(value)) : value.toFixed(2);
+    body = value.toFixed(2);
   }
   const symbol = symbolForCcy(ccy).trim();
   return ccy === "EUR" ? `${body} ${symbol}` : `${symbol}${body}`;

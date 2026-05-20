@@ -79,15 +79,19 @@ export function formatMoney(
 ): string {
   const ccy = currency || resolveCurrency(lang as string);
   const converted = convertFromBase(valueCop, ccy);
-  const noDecimals = ccy === "JPY" || ccy === "KRW";
+  // Per product requirement: ALWAYS render 2 decimals, regardless of the
+  // currency's real-world conventions (so a COP amount goes from "$88"
+  // to "$88.03" — never silently drop the cents). JPY/KRW receipts that
+  // truly have no cents will just show ".00" which is acceptable for
+  // visual consistency across the dashboard.
   let body: string;
   try {
     body = new Intl.NumberFormat(resolveLocale(lang), {
-      minimumFractionDigits: noDecimals ? 0 : 2,
-      maximumFractionDigits: noDecimals ? 0 : 2,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(converted);
   } catch {
-    body = noDecimals ? String(Math.round(converted)) : converted.toFixed(2);
+    body = converted.toFixed(2);
   }
   return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }
@@ -95,24 +99,25 @@ export function formatMoney(
 /**
  * Format a money value that is ALREADY in the target currency — i.e.
  * no COP-base conversion. Use this for per-wallet amounts whose value
- * was stored natively (e.g. a 50 USD gasto). The decimal rules still
- * honour the currency convention: COP/JPY/KRW round to integer,
- * everything else gets 2 decimals.
+ * was stored natively (e.g. a 50 USD gasto).
+ *
+ * Always renders 2 decimals so $88.03 USD is never silently truncated
+ * to $88 anywhere in the UI (carousel cards, recent expenses, edit
+ * screen, consolidated total, …).
  */
 export function formatMoneyNative(
   value: number,
   lang: Lang | string,
   ccy: string,
 ): string {
-  const noDecimals = ccy === "JPY" || ccy === "KRW" || ccy === "COP";
   let body: string;
   try {
     body = new Intl.NumberFormat(resolveLocale(lang), {
-      minimumFractionDigits: noDecimals ? 0 : 2,
-      maximumFractionDigits: noDecimals ? 0 : 2,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(value);
   } catch {
-    body = noDecimals ? String(Math.round(value)) : value.toFixed(2);
+    body = value.toFixed(2);
   }
   return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }
