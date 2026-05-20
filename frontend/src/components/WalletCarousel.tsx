@@ -424,7 +424,8 @@ function WalletCard({
           style={[styles.amountSpent, { color: c1 }]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          minimumFontScale={0.4}
+          ellipsizeMode="clip"
         >
           {formatNative(spent, lang, wallet.currency)}
         </Text>
@@ -432,7 +433,8 @@ function WalletCard({
           style={styles.amountBudget}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          minimumFontScale={0.4}
+          ellipsizeMode="clip"
         >
           {" "}/ {formatNative(walletBudget, lang, wallet.currency)}
         </Text>
@@ -499,7 +501,8 @@ function ConsolidatedCard({
             style={[styles.amountSpent, { color: c1 }]}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.5}
+            minimumFontScale={0.4}
+            ellipsizeMode="clip"
           >
             {formatNative(totalSpent, lang, ccy)}
           </Text>
@@ -507,7 +510,8 @@ function ConsolidatedCard({
             style={styles.amountBudget}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.5}
+            minimumFontScale={0.4}
+            ellipsizeMode="clip"
           >
             {" "}/ {formatNative(budgetInCcy, lang, ccy)}
           </Text>
@@ -612,19 +616,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     marginTop: 8,
+    // The row holds two side-by-side Text nodes (spent / budget). On a
+    // narrow phone the largest currencies ($2,000,000.00 COP) need to
+    // squeeze gracefully — flexShrink + adjustsFontSizeToFit on each
+    // text combine to prevent the "$948…" ellipsis that appeared after
+    // we forced 2 decimals everywhere.
+    flexWrap: "nowrap",
+    overflow: "hidden",
   },
   amountSpent: {
-    fontSize: 34,
+    // 22 (was 34) is small enough that a 12-character "$2,000,000.00"
+    // string still fits next to the budget text on a 360 px-wide screen
+    // without ever needing to truncate. We also shrink down to 40 % via
+    // adjustsFontSizeToFit if a longer currency (e.g. RUB shown in COP-
+    // converted equivalents) ever overflows the box.
+    fontSize: 22,
     fontWeight: "800",
-    letterSpacing: -1,
+    letterSpacing: -0.3,
     flexShrink: 1,
+    flexGrow: 0,
+    minWidth: 0,
   },
   amountBudget: {
     color: "#52525B",
-    fontSize: 15,
+    fontSize: 13,
     marginLeft: 6,
-    marginBottom: 5,
+    marginBottom: 2,
     flexShrink: 1,
+    flexGrow: 0,
+    minWidth: 0,
   },
   progressTrack: {
     height: 8,
