@@ -23,9 +23,13 @@ SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY: str = os.environ.get("SUPABASE_KEY", "")
 
 # ---- Validation guard rails (P1) ----
-# Upper guard for monto. Anything past 1e9 in any currency is almost
-# certainly an LLM hallucination or a fat-fingered manual entry.
-MAX_MONTO_VALUE: float = 1_000_000_000.0
+# Upper guard for monto. We allow up to 1e15 (one quadrillion) so a COP
+# user can enter values in the billions (very common for real-estate
+# budgets, accumulated yearly spend, etc.) without ever hitting this
+# ceiling. This is still safely below JavaScript's Number.MAX_SAFE_INTEGER
+# (2**53 ≈ 9.007e15) so the frontend doesn't lose precision either.
+# Anything past this is almost certainly a hallucination or a fat-finger.
+MAX_MONTO_VALUE: float = 1_000_000_000_000_000.0  # 1e15
 
 # Acceptable date window for any persisted expense.
 MIN_FECHA: str = "2000-01-01"
