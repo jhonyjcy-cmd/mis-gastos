@@ -26,6 +26,21 @@ export function getLocaleFor(lang: Lang | string): string {
   return LOCALE_MAP[lang as string] || "en-US";
 }
 
+/** Currencies that culturally NEVER use decimal cents. We render these
+ *  with 0 fraction digits everywhere — so "¥948" stays as "¥948" instead
+ *  of becoming "¥948.00".
+ *
+ *  We deliberately keep COP at 2 decimals here because the user has
+ *  explicitly requested "$948.09" / "$2,000,000.00" style cents in the
+ *  Colombian-peso UI — even though real-world COP receipts typically
+ *  omit them. Cultural-correct behaviour is enforced only for the two
+ *  currencies the product owner approved (JPY / KRW). */
+const NO_DECIMAL_CCY = new Set(["JPY", "KRW"]);
+
+function fractionDigitsFor(ccy: string): number {
+  return NO_DECIMAL_CCY.has(ccy) ? 0 : 2;
+}
+
 /**
  * Format a number with locale-aware thousands separators and 2 decimals.
  */
@@ -79,19 +94,18 @@ export function formatMoney(
 ): string {
   const ccy = currency || resolveCurrency(lang as string);
   const converted = convertFromBase(valueCop, ccy);
-  // Per product requirement: ALWAYS render 2 decimals, regardless of the
-  // currency's real-world conventions (so a COP amount goes from "$88"
-  // to "$88.03" — never silently drop the cents). JPY/KRW receipts that
-  // truly have no cents will just show ".00" which is acceptable for
-  // visual consistency across the dashboard.
+  // Per-currency precision: JPY/KRW omit decimals (cultural-correct);
+  // every other currency keeps 2 cents so $88 is never rendered without
+  // its .03 trailing cents.
+  const digits = fractionDigitsFor(ccy);
   let body: string;
   try {
     body = new Intl.NumberFormat(resolveLocale(lang), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(converted);
   } catch {
-    body = converted.toFixed(2);
+    body = converted.toFixed(digits);
   }
   return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }
@@ -110,14 +124,16 @@ export function formatMoneyNative(
   lang: Lang | string,
   ccy: string,
 ): string {
+  // Per-currency precision (see fractionDigitsFor).
+  const digits = fractionDigitsFor(ccy);
   let body: string;
   try {
     body = new Intl.NumberFormat(resolveLocale(lang), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(value);
   } catch {
-    body = value.toFixed(2);
+    body = value.toFixed(digits);
   }
   return placeSymbol(symbolForCcy(ccy).trim(), body, ccy);
 }

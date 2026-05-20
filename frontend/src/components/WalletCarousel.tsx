@@ -38,8 +38,14 @@ import { COP_PER_UNIT, symbolForCcy } from "@/src/utils/currency";
 
 /** Format an amount that is ALREADY expressed in `ccy` (no COP-base
  *  conversion). Use this for per-wallet values stored natively.
- *  Always renders 2 decimals so totals like 88.03 USD don't get
- *  silently truncated to 88 on the wallet carousel. */
+ *
+ *  Precision policy:
+ *    • JPY / KRW → 0 decimals (cultural-correct: "¥948" not "¥948.00")
+ *    • Every other currency → 2 decimals so $88.03 USD is never silently
+ *      truncated to $88 anywhere in the UI.
+ */
+const NO_DECIMAL_CCY = new Set(["JPY", "KRW"]);
+
 function formatNative(value: number, lang: string, ccy: string): string {
   const locale = ((): string => {
     const map: Record<string, string> = {
@@ -57,14 +63,15 @@ function formatNative(value: number, lang: string, ccy: string): string {
     };
     return map[lang] || "en-US";
   })();
+  const digits = NO_DECIMAL_CCY.has(ccy) ? 0 : 2;
   let body: string;
   try {
     body = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(value);
   } catch {
-    body = value.toFixed(2);
+    body = value.toFixed(digits);
   }
   const symbol = symbolForCcy(ccy).trim();
   return ccy === "EUR" ? `${body} ${symbol}` : `${symbol}${body}`;
