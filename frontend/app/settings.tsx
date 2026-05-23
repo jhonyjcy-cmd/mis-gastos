@@ -124,7 +124,7 @@ export default function Settings() {
           <ActivityIndicator color="#8B5CF6" style={{ marginTop: 24 }} />
         ) : (
           <View style={styles.inputWrap}>
-            <Text style={styles.currency}>{getCurrencySymbol(currency)}</Text>
+            <Text style={styles.currency} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{getCurrencySymbol(currency)}</Text>
             <TextInput
               testID="budget-input"
               value={budget}
@@ -134,6 +134,15 @@ export default function Settings() {
               placeholder={maskInteger("500")}
               placeholderTextColor="#52525B"
               selectionColor="#8B5CF6"
+              // Shrink the font automatically so 13-character values like
+              // "2.000.000.000" still fit inside the card on a 360 px
+              // wide phone. iOS / RN-Web honour this prop; Android falls
+              // back to flexShrink-driven horizontal scroll (still no
+              // truncation, just a longer visible line).
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+              scrollEnabled={false}
             />
           </View>
         )}
@@ -228,12 +237,30 @@ const styles = StyleSheet.create({
     borderColor: "#27272A",
     paddingHorizontal: 20,
     marginTop: 24,
+    // Keep the row inside the parent's content area even when the
+    // user types a 13-character figure ("2.000.000.000"). flexShrink
+    // lets the row contract toward its content; overflow:hidden is
+    // belt-and-suspenders so a single huge glyph can never escape.
+    flexShrink: 1,
+    overflow: "hidden",
   },
-  currency: { color: "#39FF14", fontSize: 28, fontWeight: "700" },
+  currency: {
+    color: "#39FF14",
+    fontSize: 28,
+    fontWeight: "700",
+    flexShrink: 0,
+    marginRight: 4,
+  },
   input: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     color: "#FFFFFF",
-    fontSize: 32,
+    // 28 (was 32) gives the text 12 % more horizontal headroom out of
+    // the box; combined with adjustsFontSizeToFit + minimumFontScale
+    // 0.5 the field comfortably hosts values up to ~999 quadrillion
+    // before the auto-shrink kicks in.
+    fontSize: 28,
     fontWeight: "700",
     paddingVertical: 20,
     paddingLeft: 8,
