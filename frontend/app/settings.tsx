@@ -272,6 +272,11 @@ const styles = StyleSheet.create({
     flex: 1,
     flexShrink: 1,
     minWidth: 0,
+    // Explicit 100 % width \u2014 the field claims every horizontal pixel
+    // the row makes available (after the "$" symbol) instead of sizing
+    // itself to its content. Belt-and-suspenders alongside flex:1 for
+    // RN-Web parity.
+    width: "100%",
     color: "#FFFFFF",
     // 20 px (was 32) keeps the longest realistic figure
     // "2.000.000.000,00" (16 chars) safely inside the box on a
@@ -279,7 +284,10 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "700",
     paddingVertical: 20,
-    paddingLeft: 4,
+    // Number centers itself within its own column \u2014 no left padding,
+    // no right margin, so the digits sit visually balanced in the
+    // remaining row space.
+    textAlign: "center",
   },
   saveBtn: {
     marginTop: 32,
