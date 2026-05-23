@@ -235,35 +235,36 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "#27272A",
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     marginTop: 24,
-    // Keep the row inside the parent's content area even when the
-    // user types a 13-character figure ("2.000.000.000"). flexShrink
-    // lets the row contract toward its content; overflow:hidden is
-    // belt-and-suspenders so a single huge glyph can never escape.
+    // Hard guarantee: nothing inside this row can paint outside the
+    // black card, regardless of how many zeros the user types.
     flexShrink: 1,
     overflow: "hidden",
   },
   currency: {
+    // Fixed small size \u2014 RN-Web ignores adjustsFontSizeToFit on
+    // TextInput, so we DON'T rely on auto-shrink. Instead we pick a
+    // size that mathematically fits "$ 2.000.000.000,00" inside a
+    // 360 px-wide phone with all paddings accounted for.
     color: "#39FF14",
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: "700",
     flexShrink: 0,
-    marginRight: 4,
+    marginRight: 6,
   },
   input: {
     flex: 1,
     flexShrink: 1,
     minWidth: 0,
     color: "#FFFFFF",
-    // 28 (was 32) gives the text 12 % more horizontal headroom out of
-    // the box; combined with adjustsFontSizeToFit + minimumFontScale
-    // 0.5 the field comfortably hosts values up to ~999 quadrillion
-    // before the auto-shrink kicks in.
-    fontSize: 28,
+    // 20 px (was 32) keeps the longest realistic figure
+    // "2.000.000.000,00" (16 chars) safely inside the box on a
+    // 360 px-wide phone with the symbol + paddings counted in.
+    fontSize: 20,
     fontWeight: "700",
     paddingVertical: 20,
-    paddingLeft: 8,
+    paddingLeft: 4,
   },
   saveBtn: {
     marginTop: 32,
