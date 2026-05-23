@@ -1,3 +1,9 @@
+// =========================================================================
+// Settings screen (Monthly budget, CSV export, Wallets manager, FX rates).
+// Build tag: 2026-05-23T18:10Z — touched to bust the Metro web bundle
+// cache after the budget-input fluid-width + textAlign:"center" patch.
+// Safe to remove at any time; this comment carries no runtime meaning.
+// =========================================================================
 import { useEffect, useState } from "react";
 import {
   View,
