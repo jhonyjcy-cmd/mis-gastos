@@ -215,7 +215,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
-  content: { padding: 24, paddingBottom: 60 },
+  content: {
+    // Slim 15 px gutters (was 24) so the black card stretches almost
+    // edge-to-edge and gains ~18 px of internal horizontal room \u2014
+    // enough to host even longer values like "2.000.000.000,00".
+    paddingHorizontal: 15,
+    paddingTop: 24,
+    paddingBottom: 60,
+  },
   label: {
     color: "#71717A",
     fontSize: 11,
@@ -237,6 +244,14 @@ const styles = StyleSheet.create({
     borderColor: "#27272A",
     paddingHorizontal: 16,
     marginTop: 24,
+    // Flexible width: stretch the card to whatever room the parent
+    // ScrollView offers, regardless of the device's physical width.
+    // alignSelf:"stretch" guarantees it grows ON THE CROSS AXIS
+    // (which for a column ScrollView is the horizontal axis), and
+    // width:"100%" is belt-and-suspenders for RN-Web where flex
+    // children sometimes stay content-sized without it.
+    width: "100%",
+    alignSelf: "stretch",
     // Hard guarantee: nothing inside this row can paint outside the
     // black card, regardless of how many zeros the user types.
     flexShrink: 1,
