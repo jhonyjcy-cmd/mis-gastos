@@ -6,6 +6,8 @@ import { I18nProvider } from "@/src/i18n";
 import { BudgetProvider } from "@/src/state/budget";
 import { WalletsProvider } from "@/src/state/wallets";
 import { RemoteConfigProvider } from "@/src/state/remoteConfig";
+import { LegalConsentProvider } from "@/src/state/legalConsent";
+import { LegalConsentModal } from "@/src/components/LegalConsentModal";
 import { loadLiveRates } from "@/src/utils/exchangeRates";
 import { initFirebase } from "@/src/services/firebase";
 import { useOtaUpdates } from "@/src/utils/ota";
@@ -33,23 +35,30 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <I18nProvider>
         <RemoteConfigProvider>
-          <BudgetProvider>
-            <WalletsProvider>
-              <StatusBar style="light" />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: "#050505" },
-                  animation: "fade",
-                }}
-              >
-                <Stack.Screen name="index" />
-                <Stack.Screen name="processing" />
-                <Stack.Screen name="settings" options={{ presentation: "modal" }} />
-                <Stack.Screen name="edit" options={{ presentation: "modal" }} />
-              </Stack>
-            </WalletsProvider>
-          </BudgetProvider>
+          <LegalConsentProvider>
+            <BudgetProvider>
+              <WalletsProvider>
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: "#050505" },
+                    animation: "fade",
+                  }}
+                >
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="processing" />
+                  <Stack.Screen name="settings" options={{ presentation: "modal" }} />
+                  <Stack.Screen name="edit" options={{ presentation: "modal" }} />
+                </Stack>
+                {/* Renders nothing once the user has accepted; on the
+                    very first launch it covers the entire screen with
+                    an undismissable consent gate. Mounted as the LAST
+                    child so it paints above every Stack screen. */}
+                <LegalConsentModal />
+              </WalletsProvider>
+            </BudgetProvider>
+          </LegalConsentProvider>
         </RemoteConfigProvider>
       </I18nProvider>
     </SafeAreaProvider>

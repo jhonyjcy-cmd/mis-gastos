@@ -1,0 +1,8 @@
+{
+  "CFBundleDisplayName": "Mis Gastos",
+  "CFBundleName": "Mis Gastos",
+  "NSCameraUsageDescription": "Tomar foto del recibo para que la IA lea monto, comercio y fecha automáticamente.",
+  "NSMicrophoneUsageDescription": "Dictar el gasto por voz: la IA convierte tu audio en monto, comercio y categoría.",
+  "NSPhotoLibraryUsageDescription": "Leer la foto del recibo para extraer el gasto con IA.",
+  "NSSpeechRecognitionUsageDescription": "Transcribir tu dictado para registrar el gasto sin escribir."
+}

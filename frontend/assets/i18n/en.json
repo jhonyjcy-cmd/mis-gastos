@@ -1,0 +1,8 @@
+{
+  "CFBundleDisplayName": "My Expenses",
+  "CFBundleName": "My Expenses",
+  "NSCameraUsageDescription": "Take a photo of the receipt so the AI can read amount, merchant and date automatically.",
+  "NSMicrophoneUsageDescription": "Dictate the expense by voice; the AI turns your audio into amount, merchant and category.",
+  "NSPhotoLibraryUsageDescription": "Read the receipt photo to extract the expense with AI.",
+  "NSSpeechRecognitionUsageDescription": "Transcribe your dictation to log the expense without typing."
+}

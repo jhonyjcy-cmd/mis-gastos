@@ -1,0 +1,8 @@
+{
+  "CFBundleDisplayName": "مصاريفي",
+  "CFBundleName": "مصاريفي",
+  "NSCameraUsageDescription": "التقاط صورة للإيصال حتى يقرأ الذكاء الاصطناعي المبلغ والتاجر والتاريخ تلقائياً.",
+  "NSMicrophoneUsageDescription": "إملاء المصروف بصوتك: يحول الذكاء الاصطناعي الصوت إلى مبلغ وتاجر وفئة.",
+  "NSPhotoLibraryUsageDescription": "قراءة صورة الإيصال لاستخراج المصروف بالذكاء الاصطناعي.",
+  "NSSpeechRecognitionUsageDescription": "تحويل إملائك إلى نص لتسجيل المصروف دون الكتابة."
+}

@@ -1,0 +1,8 @@
+{
+  "CFBundleDisplayName": "我的支出",
+  "CFBundleName": "我的支出",
+  "NSCameraUsageDescription": "拍摄收据照片，让 AI 自动读取金额、商家和日期。",
+  "NSMicrophoneUsageDescription": "语音口述支出：AI 会将你的录音转为金额、商家和类别。",
+  "NSPhotoLibraryUsageDescription": "读取收据照片，使用 AI 提取支出信息。",
+  "NSSpeechRecognitionUsageDescription": "将你的口述转写为文字，无需手动输入即可记账。"
+}

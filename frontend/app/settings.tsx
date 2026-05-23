@@ -25,6 +25,7 @@ import { exportExpensesCsv } from "@/src/utils/export";
 import { useBudget } from "@/src/state/budget";
 import SmsBetaSection from "@/src/components/SmsBetaSection";
 import ExchangeRatesSection from "@/src/components/ExchangeRatesSection";
+import { DangerZoneSection } from "@/src/components/DangerZoneSection";
 import WalletsManageSection from "@/src/components/WalletsManageSection";
 import { useFeatureFlag } from "@/src/state/remoteConfig";
 import { maskInteger, unmaskInteger } from "../src/utils/integerMask";
@@ -198,6 +199,10 @@ export default function Settings() {
         {/* `sms_parser_enabled` remote flag — hides this BETA module
             on demand without shipping a new build. */}
         {smsParserEnabled ? <SmsBetaSection /> : null}
+
+        {/* Apple App Review 5.1.1(v): user must be able to delete the
+            account and all associated data from inside the app. */}
+        <DangerZoneSection />
       </ScrollView>
     </KeyboardAvoidingView>
   );

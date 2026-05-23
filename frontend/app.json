@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "frontend",
+    "name": "Mis Gastos",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,14 +8,20 @@
     "scheme": "frontend",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "locales": {
+      "es": "./assets/i18n/es.json",
+      "en": "./assets/i18n/en.json",
+      "zh": "./assets/i18n/zh.json",
+      "ar": "./assets/i18n/ar.json"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.gastos.app",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Leer capturas para registrar gastos con IA",
-        "NSCameraUsageDescription": "Tomar foto del recibo para registrar el gasto",
-        "NSMicrophoneUsageDescription": "Dictar gastos por voz para registrarlos con IA",
-        "NSSpeechRecognitionUsageDescription": "Transcribir lo que dictas para registrar el gasto",
+        "NSPhotoLibraryUsageDescription": "Leer la foto del recibo para extraer el gasto con IA.",
+        "NSCameraUsageDescription": "Tomar foto del recibo para que la IA lea monto, comercio y fecha automáticamente.",
+        "NSMicrophoneUsageDescription": "Dictar el gasto por voz: la IA convierte tu audio en monto, comercio y categoría.",
+        "NSSpeechRecognitionUsageDescription": "Transcribir tu dictado para registrar el gasto sin escribir.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -46,9 +52,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Leer capturas para registrar gastos con IA",
-          "cameraPermission": "Tomar foto del recibo para registrar el gasto",
-          "microphonePermission": "Dictar gastos por voz para registrarlos con IA"
+          "photosPermission": "Leer la foto del recibo para extraer el gasto con IA.",
+          "cameraPermission": "Tomar foto del recibo para que la IA lea monto, comercio y fecha automáticamente.",
+          "microphonePermission": "Dictar el gasto por voz: la IA convierte tu audio en monto, comercio y categoría."
         }
       ],
       [
