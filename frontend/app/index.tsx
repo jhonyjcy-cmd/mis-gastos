@@ -291,7 +291,7 @@ export default function Dashboard() {
   };
 
   // Compress + resize before uploading so the receipt is sent ultra-fast and
-  // never bounces the backend body-size limit. We cap the width at 1200 px
+  // never bounces the backend body-size limit. We cap the width at 1024 px
   // (height auto), JPEG @ 50 % quality. expo-image-manipulator returns the
   // base64 string for us — no native FileSystem read needed.
   const compressAsset = async (
@@ -300,7 +300,7 @@ export default function Dashboard() {
     try {
       const result = await ImageManipulator.manipulateAsync(
         uri,
-        [{ resize: { width: 1200 } }],
+        [{ resize: { width: 1024 } }],
         {
           compress: 0.5,
           format: ImageManipulator.SaveFormat.JPEG,
