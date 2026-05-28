@@ -18,7 +18,15 @@ load_dotenv(ROOT_DIR / ".env")
 # ---- Mongo / Supabase / LLM credentials ----
 MONGO_URL: str = os.environ["MONGO_URL"]
 DB_NAME: str = os.environ["DB_NAME"]
-EMERGENT_LLM_KEY: str | None = os.environ.get("EMERGENT_LLM_KEY")
+# LLM credential resolution. We prefer the user's own OPENAI_API_KEY
+# (talks to api.openai.com directly via emergentintegrations \u2192 LiteLLM)
+# and fall back to the Emergent universal key only when the user
+# hasn't provided their own. This lets us keep test coverage on the
+# Emergent key in CI / shared environments while letting real users
+# bring their own budgeted OpenAI account.
+_user_openai_key = (os.environ.get("OPENAI_API_KEY") or "").strip()
+_emergent_key = (os.environ.get("EMERGENT_LLM_KEY") or "").strip()
+EMERGENT_LLM_KEY: str | None = _user_openai_key or _emergent_key or None
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY: str = os.environ.get("SUPABASE_KEY", "")
 
