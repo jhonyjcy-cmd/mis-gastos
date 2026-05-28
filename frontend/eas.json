@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/expo/eas-cli/main/packages/eas-json/schema.json",
+  "cli": {
+    "version": ">= 12.0.0",
+    "appVersionSource": "local",
+    "requireCommit": false
+  },
+
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": false,
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "env": {
+        "APP_ENV": "development"
+      }
+    },
+
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "ios": {
+        "simulator": false,
+        "resourceClass": "m-medium",
+        "autoIncrement": "buildNumber"
+      },
+      "android": {
+        "buildType": "apk",
+        "autoIncrement": "versionCode"
+      },
+      "env": {
+        "APP_ENV": "preview"
+      }
+    },
+
+    "production": {
+      "autoIncrement": true,
+      "channel": "production",
+      "ios": {
+        "resourceClass": "m-medium",
+        "autoIncrement": "buildNumber",
+        "image": "latest"
+      },
+      "android": {
+        "buildType": "app-bundle",
+        "autoIncrement": "versionCode",
+        "image": "latest"
+      },
+      "env": {
+        "APP_ENV": "production"
+      }
+    }
+  },
+
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "<PASTE_YOUR_APPLE_ID_EMAIL_HERE>",
+        "ascAppId": "<PASTE_APP_STORE_CONNECT_APP_ID_HERE>",
+        "appleTeamId": "<PASTE_APPLE_DEVELOPER_TEAM_ID_HERE>"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./secrets/google-play-service-account.json",
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    },
+    "preview": {
+      "ios": {
+        "appleId": "<PASTE_YOUR_APPLE_ID_EMAIL_HERE>",
+        "ascAppId": "<PASTE_APP_STORE_CONNECT_APP_ID_HERE>",
+        "appleTeamId": "<PASTE_APPLE_DEVELOPER_TEAM_ID_HERE>"
+      }
+    }
+  }
+}
