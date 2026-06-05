@@ -62,9 +62,9 @@
   "submit": {
     "production": {
       "ios": {
-        "appleId": "<PASTE_YOUR_APPLE_ID_EMAIL_HERE>",
-        "ascAppId": "<PASTE_APP_STORE_CONNECT_APP_ID_HERE>",
-        "appleTeamId": "<PASTE_APPLE_DEVELOPER_TEAM_ID_HERE>"
+        "appleId": "jcy2190@icloud.com",
+        "ascAppId": "6773538068",
+        "appleTeamId": "226JD9CMP4"
       },
       "android": {
         "serviceAccountKeyPath": "./secrets/google-play-service-account.json",
@@ -74,9 +74,9 @@
     },
     "preview": {
       "ios": {
-        "appleId": "<PASTE_YOUR_APPLE_ID_EMAIL_HERE>",
-        "ascAppId": "<PASTE_APP_STORE_CONNECT_APP_ID_HERE>",
-        "appleTeamId": "<PASTE_APPLE_DEVELOPER_TEAM_ID_HERE>"
+        "appleId": "jcy2190@icloud.com",
+        "ascAppId": "6773538068",
+        "appleTeamId": "226JD9CMP4"
       }
     }
   }
