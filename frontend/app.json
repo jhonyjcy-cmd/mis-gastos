@@ -75,18 +75,20 @@
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
-      "url": "https://u.expo.dev/<PASTE_EAS_PROJECT_ID_HERE>"
+      "url": "https://u.expo.dev/47399499-d9e2-4c51-bb1a-157c8df0f3b7"
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
-    "extra": {
-      "eas": {
-        "projectId": "<PASTE_EAS_PROJECT_ID_HERE>"
-      }
-    },
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "47399499-d9e2-4c51-bb1a-157c8df0f3b7"
+      }
+    },
+    "owner": "j2190"
   }
 }
